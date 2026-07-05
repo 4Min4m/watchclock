@@ -1,0 +1,171 @@
+import { Link, useRouterState } from "@tanstack/react-router";
+import { motion } from "framer-motion";
+import {
+  LayoutDashboard,
+  Tv,
+  History,
+  Bookmark,
+  Upload,
+  Settings,
+  LogOut,
+  Clapperboard,
+  Menu,
+  X,
+} from "lucide-react";
+import { useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+
+const NAV = [
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/shows", label: "Shows", icon: Tv },
+  { to: "/history", label: "History", icon: History },
+  { to: "/watchlist", label: "Watchlist", icon: Bookmark },
+  { to: "/import", label: "Import", icon: Upload },
+  { to: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+export function Sidebar() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  return (
+    <>
+      {/* Mobile top bar */}
+      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/80 px-4 py-3 backdrop-blur-xl md:hidden">
+        <div className="flex items-center gap-2">
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <Clapperboard className="h-4 w-4" />
+          </div>
+          <span className="font-semibold">Watch'Clock</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="Open menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Desktop */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
+        <SidebarBody />
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <motion.aside
+            initial={{ x: -280 }}
+            animate={{ x: 0 }}
+            transition={{ type: "spring", damping: 25, stiffness: 220 }}
+            className="relative flex h-full w-72 flex-col border-r border-sidebar-border bg-sidebar"
+          >
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="absolute right-3 top-3 rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Close menu"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <SidebarBody onNavigate={() => setMobileOpen(false)} />
+          </motion.aside>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { user, signOut } = useAuth();
+
+  const initials = (user?.email ?? "?")
+    .split("@")[0]
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <div className="flex h-full flex-col p-4">
+      <div className="mb-8 flex items-center gap-3 px-2 pt-2">
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground amber-glow">
+          <Clapperboard className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <div className="truncate text-base font-semibold tracking-tight">
+            Watch<span className="text-primary">'</span>Clock
+          </div>
+          <div className="truncate text-[11px] uppercase tracking-widest text-muted-foreground">
+            Cinematic tracker
+          </div>
+        </div>
+      </div>
+
+      <nav className="flex-1 space-y-1">
+        {NAV.map((item) => {
+          const active =
+            pathname === item.to || pathname.startsWith(item.to + "/");
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              onClick={onNavigate}
+              className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                active
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="activeNav"
+                  className="absolute inset-0 rounded-lg bg-sidebar-accent"
+                  transition={{ type: "spring", damping: 24, stiffness: 260 }}
+                />
+              )}
+              {active && (
+                <span className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
+              )}
+              <Icon className="relative z-10 h-4 w-4 shrink-0" />
+              <span className="relative z-10 font-medium">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="mt-4 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-3">
+        <div className="flex items-center gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-primary/60 text-xs font-bold text-primary-foreground">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">
+              {user?.email?.split("@")[0] ?? "You"}
+            </div>
+            <div className="truncate text-xs text-muted-foreground">
+              {user?.email ?? ""}
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0"
+            onClick={() => signOut()}
+            aria-label="Sign out"
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
