@@ -1,3 +1,7 @@
+/* ---------------------------------------------------------------------------
+ * Catalog row shapes (unchanged from the Lovable blueprint — components
+ * depend on these), plus the RPC row types for the real Supabase schema.
+ * ------------------------------------------------------------------------- */
 export interface Show {
   id: number | string;
   name: string;
@@ -46,4 +50,104 @@ export function showSlug(show: Show): string {
 export function parseShowSlug(slug: string): { id: string } {
   const idPart = slug.split("-")[0];
   return { id: idPart };
+}
+
+/* ---------------------------------------------------------------------------
+ * RPC row types — mirror the SQL functions from migrations 0003–0005.
+ * ------------------------------------------------------------------------- */
+
+/** Row of `get_up_next(p_limit)` — next unwatched aired episode per show. */
+export interface UpNextRow {
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  primary_provider: string | null;
+  episode_id: number;
+  season_number: number;
+  episode_number: number;
+  episode_name: string | null;
+  air_date: string | null;
+  watched_count: number;
+  aired_count: number;
+  last_watched_at: string | null;
+}
+
+/** Row of `get_library(p_limit, p_offset)` — paginated library w/ progress. */
+export interface LibraryRow {
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  primary_provider: string | null;
+  status: WatchlistStatus;
+  watched_count: number;
+  aired_count: number;
+  total_shows: number;
+}
+
+export type WatchlistStatus =
+  | "watching"
+  | "plan_to_watch"
+  | "completed"
+  | "on_hold"
+  | "dropped"
+  | "archived";
+
+export const WATCHLIST_STATUS_LABEL: Record<WatchlistStatus, string> = {
+  watching: "Watching",
+  plan_to_watch: "Plan to watch",
+  completed: "Completed",
+  on_hold: "On hold",
+  dropped: "Dropped",
+  archived: "Archived",
+};
+
+/* --------------------------- social layer (0004) -------------------------- */
+export const REACTION_TYPES = ["funny", "shocked", "sad", "hype"] as const;
+export type ReactionType = (typeof REACTION_TYPES)[number];
+
+export const REACTION_META: Record<ReactionType, { emoji: string; label: string }> = {
+  funny: { emoji: "😂", label: "Funny" },
+  shocked: { emoji: "😱", label: "Shocked" },
+  sad: { emoji: "😭", label: "Sad" },
+  hype: { emoji: "🔥", label: "Hype" },
+};
+
+/** Payload of `get_episode_social(p_episode_id)`. */
+export interface EpisodeSocialData {
+  reactions: Partial<Record<ReactionType, number>>;
+  my_reactions: ReactionType[];
+  character_poll: Array<{ name: string; votes: number }>;
+  total_character_votes: number;
+  my_character_vote: string | null;
+}
+
+/** Row of `get_episode_comments(p_episode_id, p_limit, p_offset)`. */
+export interface CommentRow {
+  id: string;
+  user_id: string;
+  author_name: string;
+  avatar_url: string | null;
+  content: string;
+  created_at: string;
+  deleted_at: string | null;
+  reply_count: number;
+  total_toplevel: number;
+}
+
+export const COMMENT_MAX_LENGTH = 2000;
+export const COMMENTS_PAGE_SIZE = 15;
+
+/* --------------------------- import jobs (0001) --------------------------- */
+export interface ImportJob {
+  id: string;
+  status: "pending" | "processing" | "completed" | "completed_with_errors" | "failed";
+  phase: string | null;
+  rows_parsed: number;
+  shows_imported: number;
+  episodes_imported: number;
+  watches_imported: number;
+  watchlist_imported: number;
+  ratings_imported: number;
+  rows_failed: number;
+  error_message: string | null;
 }

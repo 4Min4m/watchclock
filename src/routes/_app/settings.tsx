@@ -38,9 +38,13 @@ function SettingsPage() {
   async function save() {
     if (!user) return;
     setSaving(true);
+    // NOTE: .update, not .upsert — profiles has an UPDATE policy but no
+    // INSERT policy (rows are created by the signup trigger), so upsert's
+    // insert path would be rejected by RLS.
     const { error } = await supabase
       .from("profiles")
-      .upsert({ id: user.id, display_name: displayName, username });
+      .update({ display_name: displayName, username: username || null })
+      .eq("id", user.id);
     setSaving(false);
     if (error) toast.error(error.message);
     else toast.success("Profile updated");

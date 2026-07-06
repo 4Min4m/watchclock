@@ -1,0 +1,167 @@
+/**
+ * TV Time shipped several GDPR export formats over the years (e.g.
+ * `seen_episode.csv`, `tracking-prod-records.csv`, `followed_tv_show.csv`,
+ * `user_tv_show_data.csv`), and header names drifted between them. Instead of
+ * hard-coding one layout, we resolve semantic fields through an alias table
+ * and classify each file by BOTH filename pattern and header signature, so an
+ * unrecognized filename with recognizable columns still imports correctly.
+ */
+
+export type SemanticField =
+  | 'showTvdbId'
+  | 'showName'
+  | 'episodeTvdbId'
+  | 'seasonNumber'
+  | 'episodeNumber'
+  | 'watchedAt'
+  | 'followedAt'
+  | 'archived'
+  | 'rating'
+  | 'ratedAt'
+  | 'entityType';
+
+const COLUMN_ALIASES: Record<SemanticField, string[]> = {
+  showTvdbId: ['tv_show_id', 'series_id', 'show_id', 'tvdb_show_id'],
+  showName: ['tv_show_name', 'series_name', 'show_name', 'show_title', 'title'],
+  episodeTvdbId: ['episode_id', 'tvdb_episode_id', 'entity_id'],
+  seasonNumber: ['episode_season_number', 'season_number', 'season', 's_number'],
+  episodeNumber: ['episode_number', 'episode_num', 'number', 'e_number'],
+  watchedAt: ['watched_at', 'created_at', 'date_watched', 'watch_date', 'updated_at'],
+  followedAt: ['created_at', 'followed_at', 'added_at'],
+  archived: ['archived', 'is_archived'],
+  rating: ['rating', 'user_rating', 'score', 'stars'],
+  ratedAt: ['created_at', 'rated_at', 'updated_at'],
+  entityType: ['entity_type', 'type'],
+};
+
+function normalizeHeader(h: string): string {
+  return h.toLowerCase().replace(/^\uFEFF/, '').trim().replace(/[\s\-.]+/g, '_');
+}
+
+/**
+ * Maps semantic fields → actual header names present in one CSV file.
+ * Built once per file, then row extraction is O(1) per field.
+ */
+export class ColumnResolver {
+  private readonly map = new Map<SemanticField, string>();
+
+  constructor(headers: string[]) {
+    const normalizedToOriginal = new Map<string, string>();
+    for (const h of headers) normalizedToOriginal.set(normalizeHeader(h), h);
+
+    for (const [field, aliases] of Object.entries(COLUMN_ALIASES) as [
+      SemanticField,
+      string[],
+    ][]) {
+      for (const alias of aliases) {
+        const original = normalizedToOriginal.get(alias);
+        if (original !== undefined) {
+          this.map.set(field, original);
+          break;
+        }
+      }
+    }
+  }
+
+  has(field: SemanticField): boolean {
+    return this.map.has(field);
+  }
+
+  raw(row: Record<string, unknown>, field: SemanticField): string | null {
+    const col = this.map.get(field);
+    if (!col) return null;
+    const v = row[col];
+    if (v === null || v === undefined) return null;
+    const s = String(v).trim();
+    return s === '' || s.toLowerCase() === 'null' ? null : s;
+  }
+
+  int(row: Record<string, unknown>, field: SemanticField): number | null {
+    const s = this.raw(row, field);
+    if (s === null) return null;
+    const n = Number.parseInt(s, 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  float(row: Record<string, unknown>, field: SemanticField): number | null {
+    const s = this.raw(row, field);
+    if (s === null) return null;
+    const n = Number.parseFloat(s.replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  bool(row: Record<string, unknown>, field: SemanticField): boolean {
+    const s = this.raw(row, field)?.toLowerCase();
+    return s === '1' || s === 'true' || s === 'yes' || s === 't';
+  }
+}
+
+export type FileKind = 'watch_history' | 'followed_shows' | 'ratings' | 'unknown';
+
+const FILENAME_PATTERNS: Array<{ kind: FileKind; pattern: RegExp }> = [
+  { kind: 'watch_history', pattern: /(seen_episode|tracking[-_]prod[-_]records|watch(ed)?[-_]?histor)/i },
+  { kind: 'followed_shows', pattern: /(followed[-_]tv[-_]show|watch[-_]?list|following)/i },
+  { kind: 'ratings', pattern: /(^|\/)ratings?\b|user[-_]tv[-_]show[-_]data/i },
+];
+
+/**
+ * Classify a CSV by filename first, then fall back to its header signature.
+ * A file may be processed as more than one kind (e.g. `user_tv_show_data.csv`
+ * carries follow state AND ratings) — hence the returned Set.
+ */
+export function classifyFile(fileName: string, resolver: ColumnResolver): Set<FileKind> {
+  const kinds = new Set<FileKind>();
+
+  for (const { kind, pattern } of FILENAME_PATTERNS) {
+    if (pattern.test(fileName)) kinds.add(kind);
+  }
+
+  // Header-signature fallbacks / augmentation.
+  const looksLikeShowRow = resolver.has('showTvdbId') || resolver.has('showName');
+  const looksLikeEpisodeRow =
+    resolver.has('episodeTvdbId') ||
+    (resolver.has('seasonNumber') && resolver.has('episodeNumber'));
+
+  if (looksLikeEpisodeRow && resolver.has('watchedAt')) kinds.add('watch_history');
+  if (resolver.has('rating') && looksLikeShowRow) kinds.add('ratings');
+  if (
+    kinds.size === 0 &&
+    looksLikeShowRow &&
+    !looksLikeEpisodeRow &&
+    (resolver.has('followedAt') || resolver.has('archived'))
+  ) {
+    kinds.add('followed_shows');
+  }
+
+  if (kinds.size === 0) kinds.add('unknown');
+  return kinds;
+}
+
+/**
+ * TV Time timestamps are `YYYY-MM-DD HH:mm:ss` in UTC (no zone suffix).
+ * `new Date()` would interpret that as *local* time, silently shifting every
+ * watch event — the exact bug that breaks competitor importers. We therefore
+ * parse the pattern explicitly as UTC, then fall back to native parsing for
+ * ISO strings.
+ */
+export function parseTimestampUtc(value: string | null): string | null {
+  if (!value) return null;
+  const s = value.trim();
+
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(s);
+  if (m) {
+    const [, y, mo, d, h, mi, sec] = m;
+    const ms = Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  }
+
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (dateOnly) {
+    const [, y, mo, d] = dateOnly;
+    const ms = Date.UTC(+y, +mo - 1, +d);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  }
+
+  const parsed = new Date(s);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}

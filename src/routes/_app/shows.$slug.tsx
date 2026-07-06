@@ -1,15 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Heart,
   Play,
   Bookmark,
   ChevronDown,
   Check,
   MessageCircle,
   Sparkles,
+  Trash2,
   Vote,
 } from "lucide-react";
 import { supabase, backdropUrl } from "@/lib/supabase";
@@ -20,8 +20,21 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { formatDistanceToNow } from "date-fns";
-import type { Show, Season, Episode } from "@/lib/types";
-import { parseShowSlug } from "@/lib/types";
+import type {
+  Show,
+  Season,
+  Episode,
+  EpisodeSocialData,
+  CommentRow,
+  ReactionType,
+} from "@/lib/types";
+import {
+  parseShowSlug,
+  REACTION_TYPES,
+  REACTION_META,
+  COMMENT_MAX_LENGTH,
+  COMMENTS_PAGE_SIZE,
+} from "@/lib/types";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/shows/$slug")({
@@ -29,22 +42,21 @@ export const Route = createFileRoute("/_app/shows/$slug")({
   component: ShowDetail,
 });
 
-const EMOJI = ["🔥", "😭", "😱", "❤️", "😂", "🤯"];
-
 function ShowDetail() {
   const { slug } = Route.useParams();
-  const { id } = parseShowSlug(slug);
+  const id = Number(parseShowSlug(slug).id);
   const { user } = useAuth();
   const qc = useQueryClient();
 
   const showQ = useQuery({
     queryKey: ["show", id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("shows")
         .select("*")
         .eq("id", id)
         .maybeSingle();
+      if (error) throw error;
       return data as Show | null;
     },
   });
@@ -52,11 +64,12 @@ function ShowDetail() {
   const seasonsQ = useQuery({
     queryKey: ["seasons", id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("seasons")
         .select("*")
         .eq("show_id", id)
         .order("season_number", { ascending: true });
+      if (error) throw error;
       return (data ?? []) as Season[];
     },
   });
@@ -64,63 +77,85 @@ function ShowDetail() {
   const episodesQ = useQuery({
     queryKey: ["episodes", id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("episodes")
         .select("*")
         .eq("show_id", id)
         .order("season_number", { ascending: true })
         .order("episode_number", { ascending: true });
+      if (error) throw error;
       return (data ?? []) as Episode[];
     },
   });
 
+  /**
+   * Schema note: user_watch_history has no show_id — filter through the
+   * episodes FK with an inner embed.
+   */
   const watchedQ = useQuery({
     enabled: !!user?.id,
     queryKey: ["watched", id, user?.id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("user_watch_history")
-        .select("episode_id")
+        .select("episode_id, episodes!inner(show_id)")
         .eq("user_id", user!.id)
-        .eq("show_id", id);
-      return new Set(((data ?? []) as Array<{ episode_id: string | number }>).map((r) => r.episode_id));
+        .eq("episodes.show_id", id);
+      if (error) throw error;
+      return new Set(
+        ((data ?? []) as Array<{ episode_id: number }>).map((r) => r.episode_id),
+      );
     },
   });
 
   const toggleEp = useMutation({
     mutationFn: async (ep: Episode) => {
       if (!user) throw new Error("Not signed in");
-      const isWatched = watchedQ.data?.has(ep.id);
+      const isWatched = watchedQ.data?.has(Number(ep.id));
       if (isWatched) {
-        await supabase
+        // Removes all watch events for this episode (incl. rewatches) —
+        // that's what an explicit "unwatch" toggle means.
+        const { error } = await supabase
           .from("user_watch_history")
           .delete()
           .eq("user_id", user.id)
           .eq("episode_id", ep.id);
+        if (error) throw error;
       } else {
-        await supabase.from("user_watch_history").insert({
+        const { error } = await supabase.from("user_watch_history").insert({
           user_id: user.id,
           episode_id: ep.id,
-          show_id: ep.show_id,
-          season_id: ep.season_id,
           watched_at: new Date().toISOString(),
+          source: "manual",
         });
+        if (error) throw error;
       }
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["watched", id] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["watched", id] });
+      qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["history"] });
+    },
     onError: (e) => toast.error((e as Error).message),
   });
 
-  const addWatchlist = useMutation({
-    mutationFn: async () => {
+  /** Upserts respect the unique (user_id, show_id) key — no dup errors. */
+  const setWatchlist = useMutation({
+    mutationFn: async (status: "watching" | "plan_to_watch") => {
       if (!user) throw new Error("Not signed in");
-      await supabase.from("watchlist_items").insert({
-        user_id: user.id,
-        show_id: id,
-        added_at: new Date().toISOString(),
-      });
+      const { error } = await supabase.from("watchlist_items").upsert(
+        { user_id: user.id, show_id: id, status },
+        { onConflict: "user_id,show_id" },
+      );
+      if (error) throw error;
+      return status;
     },
-    onSuccess: () => toast.success("Added to watchlist"),
+    onSuccess: (status) => {
+      toast.success(status === "watching" ? "Marked as watching" : "Added to watchlist");
+      qc.invalidateQueries({ queryKey: ["watchlist"] });
+      qc.invalidateQueries({ queryKey: ["up-next"] });
+    },
     onError: (e) => toast.error((e as Error).message),
   });
 
@@ -135,10 +170,27 @@ function ShowDetail() {
     return map;
   }, [episodesQ.data]);
 
-  const watchedSet = watchedQ.data ?? new Set();
+  const watchedSet = watchedQ.data ?? new Set<number>();
   const totalEps = episodesQ.data?.length ?? 0;
-  const watchedEps = (episodesQ.data ?? []).filter((e) => watchedSet.has(e.id)).length;
+  const watchedEps = (episodesQ.data ?? []).filter((e) => watchedSet.has(Number(e.id))).length;
   const overallPct = totalEps ? Math.round((watchedEps / totalEps) * 100) : 0;
+
+  // The social hub is EPISODE-scoped (schema invariant). Default focus:
+  // the first aired, unwatched episode; if fully caught up, the latest aired.
+  const focusDefault = useMemo(() => {
+    const eps = (episodesQ.data ?? []).filter(
+      (e) =>
+        e.season_number > 0 &&
+        (!e.air_date || e.air_date <= new Date().toISOString().slice(0, 10)),
+    );
+    return eps.find((e) => !watchedSet.has(Number(e.id))) ?? eps[eps.length - 1] ?? null;
+  }, [episodesQ.data, watchedSet]);
+  const [focusEpisodeId, setFocusEpisodeId] = useState<number | null>(null);
+  useEffect(() => {
+    if (focusEpisodeId === null && focusDefault) setFocusEpisodeId(Number(focusDefault.id));
+  }, [focusDefault, focusEpisodeId]);
+  const focusEpisode =
+    (episodesQ.data ?? []).find((e) => Number(e.id) === focusEpisodeId) ?? focusDefault;
 
   if (showQ.isLoading) {
     return (
@@ -214,10 +266,7 @@ function ShowDetail() {
               {show.name}
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-              {show.first_air_date && (
-                <span>{show.first_air_date.slice(0, 4)}</span>
-              )}
-              {show.network && <span>· {show.network}</span>}
+              {show.first_air_date && <span>{show.first_air_date.slice(0, 4)}</span>}
               {show.status && <span>· {show.status}</span>}
             </div>
             {show.overview && (
@@ -237,15 +286,18 @@ function ShowDetail() {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <Button>
+              <Button
+                onClick={() => setWatchlist.mutate("watching")}
+                disabled={setWatchlist.isPending}
+              >
                 <Play className="mr-1.5 h-4 w-4" />
                 Mark as watching
               </Button>
-              <Button variant="outline">
-                <Heart className="mr-1.5 h-4 w-4" />
-                Favorite
-              </Button>
-              <Button variant="outline" onClick={() => addWatchlist.mutate()}>
+              <Button
+                variant="outline"
+                onClick={() => setWatchlist.mutate("plan_to_watch")}
+                disabled={setWatchlist.isPending}
+              >
                 <Bookmark className="mr-1.5 h-4 w-4" />
                 Watchlist
               </Button>
@@ -276,15 +328,38 @@ function ShowDetail() {
           </div>
         </section>
 
-        {/* Social hub */}
-        <section className="mt-16 grid gap-6 md:grid-cols-2">
-          <ReactionBar showId={id} />
-          <CharacterPoll showId={id} />
-        </section>
-
-        <section className="mt-8">
-          <CommentThread showId={id} />
-        </section>
+        {/* Social hub — scoped to one episode of this show */}
+        {focusEpisode && (
+          <>
+            <div className="mt-16 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold tracking-tight">
+                Episode talk
+              </h2>
+              <select
+                value={String(focusEpisode.id)}
+                onChange={(e) => setFocusEpisodeId(Number(e.target.value))}
+                className="cursor-pointer rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus:border-primary/40"
+                aria-label="Choose the episode to discuss"
+              >
+                {(episodesQ.data ?? [])
+                  .filter((e) => e.season_number > 0)
+                  .map((e) => (
+                    <option key={e.id} value={String(e.id)}>
+                      S{e.season_number}·E{e.episode_number}
+                      {e.name ? ` — ${e.name}` : ""}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <section className="mt-4 grid gap-6 md:grid-cols-2">
+              <ReactionBar episodeId={Number(focusEpisode.id)} />
+              <CharacterPoll episodeId={Number(focusEpisode.id)} />
+            </section>
+            <section className="mt-8">
+              <CommentThread episodeId={Number(focusEpisode.id)} />
+            </section>
+          </>
+        )}
       </div>
     </div>
   );
@@ -298,11 +373,11 @@ function SeasonAccordion({
 }: {
   season: Season;
   episodes: Episode[];
-  watched: Set<string | number>;
+  watched: Set<number>;
   onToggle: (ep: Episode) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const watchedInSeason = episodes.filter((e) => watched.has(e.id)).length;
+  const watchedInSeason = episodes.filter((e) => watched.has(Number(e.id))).length;
   const pct = episodes.length ? (watchedInSeason / episodes.length) * 100 : 0;
 
   return (
@@ -338,7 +413,7 @@ function SeasonAccordion({
           className="divide-y divide-border border-t border-border"
         >
           {episodes.map((ep) => {
-            const on = watched.has(ep.id);
+            const on = watched.has(Number(ep.id));
             return (
               <li
                 key={ep.id}
@@ -361,9 +436,7 @@ function SeasonAccordion({
                     {ep.name ?? `Episode ${ep.episode_number}`}
                   </div>
                   {ep.air_date && (
-                    <div className="text-[11px] text-muted-foreground">
-                      {ep.air_date}
-                    </div>
+                    <div className="text-[11px] text-muted-foreground">{ep.air_date}</div>
                   )}
                 </div>
                 {on && <Check className="h-4 w-4 text-primary" />}
@@ -381,33 +454,49 @@ function SeasonAccordion({
   );
 }
 
-function ReactionBar({ showId }: { showId: string }) {
+/** One RPC feeds both social widgets: tallies + my state in a single trip. */
+function useEpisodeSocial(episodeId: number) {
+  return useQuery({
+    queryKey: ["episode-social", episodeId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_episode_social", {
+        p_episode_id: episodeId,
+      });
+      if (error) throw error;
+      return data as EpisodeSocialData;
+    },
+  });
+}
+
+function ReactionBar({ episodeId }: { episodeId: number }) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ["reactions", showId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("episode_reactions")
-        .select("emoji")
-        .eq("show_id", showId);
-      const counts: Record<string, number> = {};
-      for (const r of (data ?? []) as Array<{ emoji: string }>) {
-        counts[r.emoji] = (counts[r.emoji] ?? 0) + 1;
-      }
-      return counts;
-    },
-  });
-  const mut = useMutation({
-    mutationFn: async (emoji: string) => {
+  const q = useEpisodeSocial(episodeId);
+
+  const toggle = useMutation({
+    mutationFn: async (reaction: ReactionType) => {
       if (!user) throw new Error("Sign in to react");
-      await supabase
+      // Toggle: delete first; if nothing was deleted, insert.
+      const { data: deleted, error: delErr } = await supabase
         .from("episode_reactions")
-        .insert({ user_id: user.id, show_id: showId, emoji });
+        .delete()
+        .eq("user_id", user.id)
+        .eq("episode_id", episodeId)
+        .eq("reaction", reaction)
+        .select("reaction");
+      if (delErr) throw delErr;
+      if (deleted && deleted.length > 0) return;
+      const { error: insErr } = await supabase
+        .from("episode_reactions")
+        .insert({ user_id: user.id, episode_id: episodeId, reaction });
+      if (insErr && insErr.code !== "23505") throw insErr;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["reactions", showId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["episode-social", episodeId] }),
     onError: (e) => toast.error((e as Error).message),
   });
+
+  const mine = new Set(q.data?.my_reactions ?? []);
+
   return (
     <div className="rounded-2xl border border-border bg-card p-6">
       <div className="mb-4 flex items-center gap-2 text-primary">
@@ -417,51 +506,67 @@ function ReactionBar({ showId }: { showId: string }) {
         </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        {EMOJI.map((e) => (
-          <motion.button
-            whileHover={{ scale: 1.08, y: -2 }}
-            whileTap={{ scale: 0.9 }}
-            key={e}
-            type="button"
-            onClick={() => mut.mutate(e)}
-            className="flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm transition-colors hover:border-primary/40"
-          >
-            <span className="text-lg">{e}</span>
-            <span className="text-xs text-muted-foreground">
-              {q.data?.[e] ?? 0}
-            </span>
-          </motion.button>
-        ))}
+        {REACTION_TYPES.map((reaction) => {
+          const active = mine.has(reaction);
+          const { emoji, label } = REACTION_META[reaction];
+          return (
+            <motion.button
+              whileHover={{ scale: 1.08, y: -2 }}
+              whileTap={{ scale: 0.9 }}
+              key={reaction}
+              type="button"
+              aria-pressed={active}
+              aria-label={label}
+              onClick={() => toggle.mutate(reaction)}
+              className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm transition-colors ${
+                active
+                  ? "border-primary/60 bg-primary/10"
+                  : "border-border bg-background hover:border-primary/40"
+              }`}
+            >
+              <span className="text-lg">{emoji}</span>
+              <span
+                className={`text-xs ${active ? "text-primary" : "text-muted-foreground"}`}
+              >
+                {q.data?.reactions?.[reaction] ?? 0}
+              </span>
+            </motion.button>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function CharacterPoll({ showId }: { showId: string }) {
-  const characters = [
-    { id: "1", name: "The Hero" },
-    { id: "2", name: "The Rival" },
-    { id: "3", name: "The Mentor" },
-  ];
-  const [voted, setVoted] = useState<string | null>(null);
-  const q = useQuery({
-    queryKey: ["character-votes", showId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("character_votes")
-        .select("character_id")
-        .eq("show_id", showId);
-      const counts: Record<string, number> = {};
-      for (const r of (data ?? []) as Array<{ character_id: string }>) {
-        counts[r.character_id] = (counts[r.character_id] ?? 0) + 1;
-      }
-      return counts;
+function CharacterPoll({ episodeId }: { episodeId: number }) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const q = useEpisodeSocial(episodeId);
+  const [writeIn, setWriteIn] = useState("");
+
+  const vote = useMutation({
+    mutationFn: async (name: string) => {
+      if (!user) throw new Error("Sign in to vote");
+      const clean = name.trim().replace(/\s+/g, " ");
+      if (!clean) return;
+      // One vote per user per episode; voting again switches it.
+      const { error } = await supabase.from("character_votes").upsert(
+        { user_id: user.id, episode_id: episodeId, character_name: clean },
+        { onConflict: "user_id,episode_id" },
+      );
+      if (error) throw error;
     },
+    onSuccess: () => {
+      setWriteIn("");
+      qc.invalidateQueries({ queryKey: ["episode-social", episodeId] });
+    },
+    onError: (e) => toast.error((e as Error).message),
   });
-  const total = Math.max(
-    1,
-    Object.values(q.data ?? {}).reduce((a, b) => a + b, 0),
-  );
+
+  const entries = q.data?.character_poll ?? [];
+  const total = Math.max(1, q.data?.total_character_votes ?? 0);
+  const myVote = q.data?.my_character_vote?.trim().toLowerCase() ?? null;
+
   return (
     <div className="rounded-2xl border border-border bg-card p-6">
       <div className="mb-4 flex items-center gap-2 text-primary">
@@ -471,15 +576,20 @@ function CharacterPoll({ showId }: { showId: string }) {
         </span>
       </div>
       <div className="space-y-3">
-        {characters.map((c) => {
-          const count = q.data?.[c.id] ?? 0;
-          const pct = (count / total) * 100;
-          const active = voted === c.id;
+        {entries.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No votes yet — put someone on the board.
+          </p>
+        )}
+        {entries.map((c) => {
+          const pct = (c.votes / total) * 100;
+          const active = c.name.trim().toLowerCase() === myVote;
           return (
             <button
-              key={c.id}
+              key={c.name}
               type="button"
-              onClick={() => setVoted(c.id)}
+              onClick={() => vote.mutate(c.name)}
+              disabled={vote.isPending}
               className="relative block w-full overflow-hidden rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary/40"
             >
               <motion.div
@@ -491,61 +601,112 @@ function CharacterPoll({ showId }: { showId: string }) {
                 }`}
               />
               <div className="relative flex items-center justify-between text-sm">
-                <span className="font-medium">{c.name}</span>
+                <span className="font-medium">
+                  {c.name}
+                  {active && (
+                    <span className="ml-2 text-[10px] uppercase tracking-wider text-primary">
+                      your pick
+                    </span>
+                  )}
+                </span>
                 <span className="text-xs text-muted-foreground">
-                  {count} vote{count === 1 ? "" : "s"}
+                  {c.votes} vote{c.votes === 1 ? "" : "s"}
                 </span>
               </div>
             </button>
           );
         })}
       </div>
+      <form
+        className="mt-4 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          vote.mutate(writeIn);
+        }}
+      >
+        <input
+          value={writeIn}
+          onChange={(e) => setWriteIn(e.target.value)}
+          maxLength={80}
+          placeholder="Vote for someone else…"
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/40"
+        />
+        <Button type="submit" size="sm" disabled={!writeIn.trim() || vote.isPending}>
+          Vote
+        </Button>
+      </form>
     </div>
   );
 }
 
-function CommentThread({ showId }: { showId: string }) {
+function CommentThread({ episodeId }: { episodeId: number }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [text, setText] = useState("");
+  const [pages, setPages] = useState(1);
+
   const q = useQuery({
-    queryKey: ["comments", showId],
+    queryKey: ["comments", episodeId, pages],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("episode_comments")
-        .select("id, content, created_at, user_id, profiles:user_id(display_name, avatar_url)")
-        .eq("show_id", showId)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      return (data ?? []) as Array<{
-        id: string;
-        content: string;
-        created_at: string;
-        user_id: string;
-        profiles: { display_name?: string; avatar_url?: string } | Array<{ display_name?: string; avatar_url?: string }> | null;
-      }>;
+      const { data, error } = await supabase.rpc("get_episode_comments", {
+        p_episode_id: episodeId,
+        p_limit: COMMENTS_PAGE_SIZE * pages,
+        p_offset: 0,
+      });
+      if (error) throw error;
+      return (data ?? []) as CommentRow[];
     },
+    placeholderData: (prev) => prev,
   });
-  const mut = useMutation({
+
+  const post = useMutation({
     mutationFn: async () => {
       if (!user) throw new Error("Sign in to comment");
-      if (!text.trim()) return;
-      await supabase.from("episode_comments").insert({
+      const content = text.trim();
+      if (!content) return;
+      if (content.length > COMMENT_MAX_LENGTH) {
+        throw new Error(`Comments are limited to ${COMMENT_MAX_LENGTH} characters`);
+      }
+      const { error } = await supabase.from("episode_comments").insert({
         user_id: user.id,
-        show_id: showId,
-        content: text.trim(),
+        episode_id: episodeId,
+        content,
       });
+      if (error) throw error;
       setText("");
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["comments", showId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["comments", episodeId] }),
     onError: (e) => toast.error((e as Error).message),
   });
+
+  /** Soft delete: threads keep their shape; RLS restricts to own rows. */
+  const remove = useMutation({
+    mutationFn: async (commentId: string) => {
+      const { error } = await supabase
+        .from("episode_comments")
+        .update({ content: "", deleted_at: new Date().toISOString() })
+        .eq("id", commentId)
+        .eq("user_id", user!.id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["comments", episodeId] }),
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const comments = q.data ?? [];
+  const total = comments[0]?.total_toplevel ?? 0;
+
   return (
     <div className="rounded-2xl border border-border bg-card p-6">
-      <div className="mb-4 flex items-center gap-2 text-primary">
-        <MessageCircle className="h-4 w-4" />
-        <span className="text-xs font-semibold uppercase tracking-widest">
-          Discussion
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-primary">
+          <MessageCircle className="h-4 w-4" />
+          <span className="text-xs font-semibold uppercase tracking-widest">
+            Discussion
+          </span>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {total} comment{total === 1 ? "" : "s"}
         </span>
       </div>
       <div className="mb-6 flex gap-3">
@@ -556,14 +717,15 @@ function CommentThread({ showId }: { showId: string }) {
           <Textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Share your take on this show…"
+            placeholder="Share your take on this episode…"
+            maxLength={COMMENT_MAX_LENGTH}
             className="min-h-[80px] resize-none bg-background/50"
           />
           <div className="flex justify-end">
             <Button
               size="sm"
-              onClick={() => mut.mutate()}
-              disabled={!text.trim() || mut.isPending}
+              onClick={() => post.mutate()}
+              disabled={!text.trim() || post.isPending}
             >
               Post
             </Button>
@@ -571,23 +733,40 @@ function CommentThread({ showId }: { showId: string }) {
         </div>
       </div>
       <div className="space-y-4">
-        {q.data?.length ? (
-          q.data.map((c) => {
-            const p = Array.isArray(c.profiles) ? c.profiles[0] : c.profiles;
-            const name = p?.display_name ?? "Anonymous";
+        {comments.length ? (
+          comments.map((c) => {
+            const removed = c.deleted_at !== null;
             return (
               <div key={c.id} className="flex gap-3">
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-bold uppercase">
-                  {name.slice(0, 2)}
+                  {c.author_name.slice(0, 2)}
                 </div>
                 <div className="min-w-0 flex-1 rounded-xl bg-background/50 p-3">
                   <div className="mb-1 flex items-center gap-2 text-xs">
-                    <span className="font-medium text-foreground">{name}</span>
+                    <span className="font-medium text-foreground">{c.author_name}</span>
                     <span className="text-muted-foreground">
                       {formatDistanceToNow(new Date(c.created_at), { addSuffix: true })}
                     </span>
+                    {!removed && user?.id === c.user_id && (
+                      <button
+                        type="button"
+                        onClick={() => remove.mutate(c.id)}
+                        className="ml-auto rounded p-1 text-muted-foreground transition-colors hover:text-destructive"
+                        aria-label="Delete your comment"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <p className="text-sm text-foreground/90">{c.content}</p>
+                  {removed ? (
+                    <p className="text-sm italic text-muted-foreground">
+                      Comment removed by its author
+                    </p>
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words text-sm text-foreground/90">
+                      {c.content}
+                    </p>
+                  )}
                 </div>
               </div>
             );
@@ -595,6 +774,18 @@ function CommentThread({ showId }: { showId: string }) {
         ) : (
           <div className="text-center text-sm text-muted-foreground">
             No comments yet — be the first.
+          </div>
+        )}
+        {comments.length < total && (
+          <div className="flex justify-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPages((p) => p + 1)}
+              disabled={q.isFetching}
+            >
+              Load {Math.min(COMMENTS_PAGE_SIZE, total - comments.length)} more
+            </Button>
           </div>
         )}
       </div>

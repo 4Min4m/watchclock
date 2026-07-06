@@ -1,0 +1,127 @@
+/**
+ * Edge Function: import-tvtime
+ *
+ * The TV Time ZIP importer needs the service-role key and a server runtime —
+ * it can never run in the SPA. This function is a thin transport around the
+ * exact same pipeline modules from the original backend (copied into ./lib,
+ * see deploy instructions):
+ *
+ *   1. verify the caller's JWT (anon client + Authorization header);
+ *   2. validate the multipart zip upload;
+ *   3. create an import_jobs row and return 202 { jobId } immediately;
+ *   4. run the full pipeline in the background via EdgeRuntime.waitUntil —
+ *      the SPA polls import_jobs (RLS: read-own) for live progress.
+ *
+ * Deploy:
+ *   supabase functions deploy import-tvtime
+ * Secrets (SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are
+ * injected automatically by the platform).
+ */
+import { Buffer } from "node:buffer";
+// The pipeline modules use Node's global Buffer — shim it before importing.
+(globalThis as Record<string, unknown>).Buffer ??= Buffer;
+
+import { createClient } from "@supabase/supabase-js";
+import { runTvTimeImport } from "./lib/importer.ts";
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const ZIP_MAGIC = new Uint8Array([0x50, 0x4b]); // "PK"
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, "content-type": "application/json" },
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  // ---- 1. Authenticate the caller ------------------------------------------
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const anon = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: authHeader } } },
+  );
+  const {
+    data: { user },
+  } = await anon.auth.getUser();
+  if (!user) return json({ error: "Unauthorized. Please sign in before importing." }, 401);
+
+  // ---- 2. Validate the upload -----------------------------------------------
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return json({ error: 'Expected multipart/form-data with a "file" field.' }, 400);
+  }
+  const file = form.get("file");
+  if (!(file instanceof File)) {
+    return json({ error: 'Missing "file" field. Upload your TV Time GDPR export zip.' }, 400);
+  }
+  if (file.size === 0) return json({ error: "Uploaded file is empty." }, 400);
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return json({ error: `File exceeds the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB upload limit.` }, 413);
+  }
+
+  const zipBuffer = Buffer.from(await file.arrayBuffer());
+  if (zipBuffer[0] !== ZIP_MAGIC[0] || zipBuffer[1] !== ZIP_MAGIC[1]) {
+    return json(
+      { error: "This does not look like a zip archive. Upload the original .zip from TV Time, without extracting it." },
+      422,
+    );
+  }
+
+  // ---- 3. Service-role client + concurrency guard + job row -----------------
+  const admin = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  );
+
+  const { data: activeJob } = await admin
+    .from("import_jobs")
+    .select("id")
+    .eq("user_id", user.id)
+    .in("status", ["pending", "processing"])
+    .maybeSingle();
+  if (activeJob) {
+    return json({ error: "An import is already running for your account.", jobId: activeJob.id }, 409);
+  }
+
+  const { data: job, error: jobErr } = await admin
+    .from("import_jobs")
+    .insert({
+      user_id: user.id,
+      source: "tvtime",
+      status: "pending",
+      file_name: file.name,
+      file_size_bytes: file.size,
+    })
+    .select("id")
+    .single();
+  if (jobErr || !job) {
+    console.error("Failed to create import job:", jobErr?.message);
+    return json({ error: "Internal error. Please try again." }, 500);
+  }
+
+  // ---- 4. Process in the background, respond immediately --------------------
+  EdgeRuntime.waitUntil(
+    runTvTimeImport({ admin, userId: user.id, jobId: job.id, zipBuffer }).catch((err) => {
+      // runTvTimeImport already marked the job failed; this guards the runtime.
+      console.error(`[import:${job.id}] fatal:`, err instanceof Error ? err.message : err);
+    }),
+  );
+
+  return json({ jobId: job.id, message: "Import started. Poll import_jobs for progress." }, 202);
+});

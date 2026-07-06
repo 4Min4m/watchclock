@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Bookmark, Play, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -7,8 +8,8 @@ import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
-import type { Show } from "@/lib/types";
-import { showSlug } from "@/lib/types";
+import type { Show, WatchlistStatus } from "@/lib/types";
+import { showSlug, WATCHLIST_STATUS_LABEL } from "@/lib/types";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/watchlist")({
@@ -16,37 +17,78 @@ export const Route = createFileRoute("/_app/watchlist")({
   component: WatchlistPage,
 });
 
+interface Item {
+  id: number;
+  added_at: string;
+  status: WatchlistStatus;
+  show_id: number;
+  shows: Show | Show[] | null;
+}
+
+const STATUS_ORDER: WatchlistStatus[] = [
+  "watching",
+  "plan_to_watch",
+  "on_hold",
+  "completed",
+  "dropped",
+  "archived",
+];
+
 function WatchlistPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const [filter, setFilter] = useState<WatchlistStatus | null>(null);
+
   const q = useQuery({
     enabled: !!user?.id,
     queryKey: ["watchlist", user?.id],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("watchlist_items")
-        .select("id, added_at, show_id, shows(*)")
+        .select("id, added_at, status, show_id, shows(*)")
         .eq("user_id", user!.id)
         .order("added_at", { ascending: false });
-      return (data ?? []) as Array<{
-        id: string;
-        added_at: string;
-        show_id: number;
-        shows: Show | Show[] | null;
-      }>;
+      if (error) throw error;
+      return (data ?? []) as unknown as Item[];
     },
   });
+
   const remove = useMutation({
-    mutationFn: async (id: string) => {
-      await supabase.from("watchlist_items").delete().eq("id", id);
+    mutationFn: async (id: number) => {
+      const { error } = await supabase.from("watchlist_items").delete().eq("id", id);
+      if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Removed from watchlist");
       qc.invalidateQueries({ queryKey: ["watchlist"] });
+      qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
     },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const setStatus = useMutation({
+    mutationFn: async (args: { id: number; status: WatchlistStatus }) => {
+      const { error } = await supabase
+        .from("watchlist_items")
+        .update({ status: args.status })
+        .eq("id", args.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["watchlist"] });
+      qc.invalidateQueries({ queryKey: ["up-next"] }); // status drives Up Next
+    },
+    onError: (e) => toast.error((e as Error).message),
   });
 
   const items = q.data ?? [];
+  const counts = useMemo(() => {
+    const c = new Map<WatchlistStatus, number>();
+    for (const it of items) c.set(it.status, (c.get(it.status) ?? 0) + 1);
+    return c;
+  }, [items]);
+  const filtered = filter ? items.filter((it) => it.status === filter) : items;
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
@@ -55,16 +97,36 @@ function WatchlistPage() {
         title="Your watchlist"
         subtitle="A curated queue of shows you're excited to start."
       />
+
+      {/* Status filter chips — 'archived' preserves TV Time's stopped-watching flag */}
+      <div className="mb-8 flex flex-wrap items-center gap-2">
+        <FilterChip
+          active={!filter}
+          label={`All · ${items.length}`}
+          onClick={() => setFilter(null)}
+        />
+        {STATUS_ORDER.filter((s) => (counts.get(s) ?? 0) > 0).map((s) => (
+          <FilterChip
+            key={s}
+            active={filter === s}
+            label={`${WATCHLIST_STATUS_LABEL[s]} · ${counts.get(s)}`}
+            onClick={() => setFilter(filter === s ? null : s)}
+          />
+        ))}
+      </div>
+
       {q.isLoading ? (
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
           ))}
         </div>
-      ) : items.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <div className="rounded-3xl border border-border bg-card p-10 text-center">
           <Bookmark className="mx-auto h-8 w-8 text-primary" />
-          <h3 className="mt-3 text-xl font-semibold">Nothing saved yet</h3>
+          <h3 className="mt-3 text-xl font-semibold">
+            {filter ? "Nothing with this status" : "Nothing saved yet"}
+          </h3>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             Add shows from the directory or a show page to see them here.
           </p>
@@ -74,7 +136,7 @@ function WatchlistPage() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {items.map((it, i) => {
+          {filtered.map((it, i) => {
             const s = Array.isArray(it.shows) ? it.shows[0] : it.shows;
             if (!s) return null;
             return (
@@ -82,7 +144,7 @@ function WatchlistPage() {
                 key={it.id}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: i * 0.03 }}
+                transition={{ duration: 0.35, delay: Math.min(i * 0.03, 0.3) }}
                 className="group relative overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-primary/40"
               >
                 <Link to="/shows/$slug" params={{ slug: showSlug(s) }}>
@@ -94,11 +156,30 @@ function WatchlistPage() {
                 </Link>
                 <div className="p-3">
                   <div className="truncate text-sm font-medium">{s.name}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    Added {new Date(it.added_at).toLocaleDateString()}
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <select
+                      value={it.status}
+                      onChange={(e) =>
+                        setStatus.mutate({
+                          id: it.id,
+                          status: e.target.value as WatchlistStatus,
+                        })
+                      }
+                      className="max-w-full cursor-pointer rounded-md border border-border bg-background/60 px-1.5 py-0.5 text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus:border-primary/40"
+                      aria-label={`Status for ${s.name}`}
+                    >
+                      {STATUS_ORDER.map((st) => (
+                        <option key={st} value={st}>
+                          {WATCHLIST_STATUS_LABEL[st]}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {new Date(it.added_at).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
-                <div className="absolute inset-x-3 bottom-14 flex gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="absolute inset-x-3 bottom-16 flex gap-2 opacity-0 transition-opacity group-hover:opacity-100">
                   <Button size="sm" className="flex-1" asChild>
                     <Link to="/shows/$slug" params={{ slug: showSlug(s) }}>
                       <Play className="mr-1 h-3 w-3" /> Start
@@ -119,5 +200,29 @@ function WatchlistPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function FilterChip({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-full border px-4 py-1.5 text-xs font-medium transition-all ${
+        active
+          ? "border-primary/60 bg-primary/10 text-primary"
+          : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
+      }`}
+    >
+      {label}
+    </button>
   );
 }

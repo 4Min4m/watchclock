@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Play, Sparkles, Upload, Tv } from "lucide-react";
+import { Check, Loader2, Play, Sparkles, Upload, Tv } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -9,41 +10,51 @@ import { ShowCard } from "@/components/media/ShowCard";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/layout/PageHeader";
-import type { Show } from "@/lib/types";
+import type { Show, UpNextRow, LibraryRow } from "@/lib/types";
 import { showSlug } from "@/lib/types";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/dashboard")({
   ssr: false,
   component: Dashboard,
 });
 
-function useUserShows(userId?: string) {
+const LIBRARY_PAGE_SIZE = 18;
+
+/** Real "Up next": one aired, unwatched episode per watching show (RPC). */
+function useUpNext(userId?: string) {
   return useQuery({
     enabled: !!userId,
-    queryKey: ["user-shows", userId],
+    queryKey: ["up-next", userId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("user_watch_history")
-        .select("show_id, shows(*)")
-        .eq("user_id", userId!)
-        .order("watched_at", { ascending: false })
-        .limit(60);
-      if (error) return [] as Show[];
-      const seen = new Set<string | number>();
-      const shows: Show[] = [];
-      for (const row of (data ?? []) as unknown as Array<{
-        show_id: number;
-        shows: Show | Show[] | null;
-      }>) {
-        const s = Array.isArray(row.shows) ? row.shows[0] : row.shows;
-        if (s && !seen.has(s.id)) {
-          seen.add(s.id);
-          shows.push(s);
-        }
-      }
-      return shows;
+      const { data, error } = await supabase.rpc("get_up_next", { p_limit: 6 });
+      if (error) throw error;
+      return (data ?? []) as UpNextRow[];
     },
   });
+}
+
+/** Paginated library with per-show progress and a window total (RPC). */
+function useLibrary(userId?: string) {
+  const [pages, setPages] = useState(1);
+  const q = useQuery({
+    enabled: !!userId,
+    queryKey: ["library", userId, pages],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_library", {
+        p_limit: LIBRARY_PAGE_SIZE * pages,
+        p_offset: 0,
+      });
+      if (error) throw error;
+      return (data ?? []) as LibraryRow[];
+    },
+    placeholderData: (prev) => prev,
+  });
+  return { ...q, loadMore: () => setPages((p) => p + 1) };
+}
+
+function libraryRowToShow(row: LibraryRow): Show {
+  return { id: row.show_id, name: row.show_name, poster_path: row.poster_path };
 }
 
 function greeting() {
@@ -56,7 +67,11 @@ function greeting() {
 
 function Dashboard() {
   const { user } = useAuth();
-  const shows = useUserShows(user?.id);
+  const upNext = useUpNext(user?.id);
+  const library = useLibrary(user?.id);
+
+  const totalShows = library.data?.[0]?.total_shows ?? 0;
+  const shownShows = library.data?.length ?? 0;
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
@@ -91,16 +106,16 @@ function Dashboard() {
           subtitle="Continue watching your active shows"
           icon={<Play className="h-4 w-4" />}
         />
-        {shows.isLoading ? (
+        {upNext.isLoading ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="h-40 animate-pulse rounded-2xl bg-muted" />
             ))}
           </div>
-        ) : shows.data && shows.data.length > 0 ? (
+        ) : upNext.data && upNext.data.length > 0 ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {shows.data.slice(0, 3).map((show, i) => (
-              <UpNextCard key={show.id} show={show} index={i} />
+            {upNext.data.map((item, i) => (
+              <UpNextCard key={item.episode_id} item={item} index={i} />
             ))}
           </div>
         ) : (
@@ -114,13 +129,32 @@ function Dashboard() {
           subtitle="Everything in your library"
           icon={<Tv className="h-4 w-4" />}
         />
-        {shows.data && shows.data.length > 0 ? (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-            {shows.data.map((show, i) => (
-              <ShowCard key={show.id} show={show} index={i} />
-            ))}
-          </div>
-        ) : shows.isLoading ? (
+        {library.data && library.data.length > 0 ? (
+          <>
+            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+              {library.data.map((row, i) => (
+                <ShowCard key={row.show_id} show={libraryRowToShow(row)} index={i} />
+              ))}
+            </div>
+            <div className="mt-8 flex flex-col items-center gap-2">
+              <div className="text-xs text-muted-foreground">
+                Showing {shownShows} of {totalShows} shows
+              </div>
+              {shownShows < totalShows && (
+                <Button
+                  variant="outline"
+                  onClick={library.loadMore}
+                  disabled={library.isFetching}
+                >
+                  {library.isFetching ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : null}
+                  Load {Math.min(LIBRARY_PAGE_SIZE, totalShows - shownShows)} more
+                </Button>
+              )}
+            </div>
+          </>
+        ) : library.isLoading ? (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
@@ -132,8 +166,36 @@ function Dashboard() {
   );
 }
 
-function UpNextCard({ show, index }: { show: Show; index: number }) {
-  const progress = 20 + ((Number(show.id) * 37) % 70);
+/** One-tap logging: the flagship interaction, now backed by the real schema. */
+function UpNextCard({ item, index }: { item: UpNextRow; index: number }) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const progress =
+    item.aired_count > 0
+      ? Math.round((item.watched_count / item.aired_count) * 100)
+      : 0;
+  const epCode = `S${String(item.season_number).padStart(2, "0")}·E${String(item.episode_number).padStart(2, "0")}`;
+
+  const markWatched = useMutation({
+    mutationFn: async () => {
+      if (!user) throw new Error("Not signed in");
+      const { error } = await supabase.from("user_watch_history").insert({
+        user_id: user.id,
+        episode_id: item.episode_id,
+        watched_at: new Date().toISOString(),
+        source: "manual",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(`Logged ${item.show_name} ${epCode}`);
+      qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["history"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -142,30 +204,46 @@ function UpNextCard({ show, index }: { show: Show; index: number }) {
     >
       <Link
         to="/shows/$slug"
-        params={{ slug: showSlug(show) }}
+        params={{ slug: showSlug({ id: item.show_id, name: item.show_name }) }}
         className="group relative flex overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] transition-all hover:border-primary/40 hover:bg-[color:var(--surface-elevated)]"
       >
         <PosterImage
-          path={show.poster_path}
-          alt={show.name}
+          path={item.poster_path}
+          alt={item.show_name}
           className="aspect-[2/3] h-40 w-28 shrink-0"
         />
         <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
           <div className="min-w-0">
-            <div className="truncate text-base font-semibold">{show.name}</div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              Next episode ready
+            <div className="truncate text-base font-semibold">{item.show_name}</div>
+            <div className="mt-1 truncate text-xs text-muted-foreground">
+              <span className="text-primary">{epCode}</span>
+              {item.episode_name ? ` — ${item.episode_name}` : ""}
             </div>
           </div>
           <div>
             <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span>Season progress</span>
+              <span>
+                {item.watched_count} / {item.aired_count} watched
+              </span>
               <span className="text-primary">{progress}%</span>
             </div>
             <Progress value={progress} className="h-1.5" />
-            <Button size="sm" className="mt-3 w-full">
-              <Play className="mr-1.5 h-3.5 w-3.5" />
-              Continue watching
+            <Button
+              size="sm"
+              className="mt-3 w-full"
+              disabled={markWatched.isPending}
+              onClick={(e) => {
+                e.preventDefault(); // stay on the dashboard; the card is a Link
+                e.stopPropagation();
+                markWatched.mutate();
+              }}
+            >
+              {markWatched.isPending ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Mark {epCode} watched
             </Button>
           </div>
         </div>

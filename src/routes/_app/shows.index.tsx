@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, Sparkles, Tv } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/auth";
 import { PageHeader, SectionHeader } from "@/components/layout/PageHeader";
 import { ShowCard } from "@/components/media/ShowCard";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -37,28 +38,65 @@ function useShows() {
   });
 }
 
-function useRecommendations() {
+interface RecRow {
+  id: number;
+  reason: string;
+  confidence_score: number;
+  source_show_id: number;
+  show: Show | Show[] | null;
+}
+
+/**
+ * Personalized "For you": recommendation edges whose SOURCE is a show in the
+ * user's watchlist, best confidence first, deduped by target and excluding
+ * shows already in the library. Falls back to the global top edges for brand
+ * new accounts. (FK hint `!show_recommendations_recommended_show_id_fkey`-style
+ * disambiguation is needed because the table has two FKs to shows.)
+ */
+function useRecommendations(userId?: string) {
   return useQuery({
-    queryKey: ["recommendations"],
+    enabled: !!userId,
+    queryKey: ["recommendations", userId],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data: wl, error: wlErr } = await supabase
+        .from("watchlist_items")
+        .select("show_id")
+        .eq("user_id", userId!);
+      if (wlErr) throw wlErr;
+      const libraryIds = (wl ?? []).map((r) => r.show_id as number);
+
+      let query = supabase
         .from("show_recommendations")
-        .select("*, shows:recommended_show_id(*)")
+        .select("id, reason, confidence_score, source_show_id, show:shows!recommended_show_id(*)")
         .order("confidence_score", { ascending: false })
-        .limit(12);
-      return (data ?? []) as Array<{
-        id: number;
-        reason: string;
-        confidence_score: number;
-        shows: Show | Show[] | null;
-      }>;
+        .limit(40);
+      if (libraryIds.length > 0) query = query.in("source_show_id", libraryIds);
+
+      const { data, error } = await query;
+      if (error) throw error;
+
+      const rows = (data ?? []) as unknown as RecRow[];
+      const inLibrary = new Set(libraryIds);
+      const seen = new Set<number>();
+      const out: RecRow[] = [];
+      for (const r of rows) {
+        const s = Array.isArray(r.show) ? r.show[0] : r.show;
+        if (!s) continue;
+        const id = Number(s.id);
+        if (inLibrary.has(id) || seen.has(id)) continue;
+        seen.add(id);
+        out.push(r);
+        if (out.length >= 12) break;
+      }
+      return out;
     },
   });
 }
 
 function ShowsDirectory() {
+  const { user } = useAuth();
   const shows = useShows();
-  const recs = useRecommendations();
+  const recs = useRecommendations(user?.id);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortId>("name");
   const [genre, setGenre] = useState<string | null>(null);
@@ -146,7 +184,7 @@ function ShowsDirectory() {
           />
           <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
             {(recs.data ?? []).map((r, i) => {
-              const s = Array.isArray(r.shows) ? r.shows[0] : r.shows;
+              const s = Array.isArray(r.show) ? r.show[0] : r.show;
               if (!s) return null;
               return (
                 <motion.div
@@ -172,6 +210,9 @@ function ShowsDirectory() {
                         <Sparkles className="h-3 w-3" />
                         {(r.confidence_score * 100).toFixed(0)}% match
                       </div>
+                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                        {r.reason}
+                      </p>
                     </div>
                   </Link>
                 </motion.div>
