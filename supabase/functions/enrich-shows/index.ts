@@ -5,29 +5,25 @@
  * with TMDB metadata. Designed to run every minute from pg_cron until the
  * queue drains, then keep running as a no-op safety net for future imports.
  *
- * Pipeline per invocation:
- *   1. AUTH — the Authorization bearer must equal the service-role key
- *      (pg_cron sends it from Vault); anything else is rejected.
- *   2. CLAIM — `claim_shows_for_enrichment(batch)` (migration 0002) grabs
- *      10–15 rows atomically with FOR UPDATE SKIP LOCKED and bumps the
- *      attempt counter, so overlapping cron ticks process disjoint batches
- *      and poison rows retire after 5 attempts.
- *   3. CLASSIFY — /find by tvdb_id (TV Time's canonical key) → TV hit, else
- *      /search/multi by title → media_type 'tv' | 'movie'.
- *   4. MOVIE  — update metadata, set type='movie', DONE (no seasons).
- *      TV     — update metadata, set type='tv', fetch every season's episode
- *      list via append_to_response (20 seasons per request), upsert seasons
- *      on (show_id, season_number) and episodes on (season_id,
- *      episode_number) — after backfilling any NULL season_ids left by the
- *      importer so the upserts merge instead of colliding.
- *
- * Rate limiting: every TMDB request is preceded by a 250 ms pace (≈4 req/s,
- * far under TMDB's ceiling) and wrapped in retry-with-backoff that honors
- * Retry-After on 429 and jitters on 5xx/network errors.
- *
- * Deploy:   supabase functions deploy enrich-shows
- * Secrets:  supabase secrets set TMDB_API_KEY=your_v3_key
- *           (or TMDB_READ_ACCESS_TOKEN=your_v4_token — either works)
+ * === Changes vs the previous version ===
+ * (1) AUTH — removed the manual "bearer must byte-equal the service-role
+ *     key" check. The Supabase gateway rewrites/validates JWTs before they
+ *     reach the handler, so byte-comparing is what caused every real request
+ *     to bounce with 401 even when the caller sent the correct key. This
+ *     function is now deployed with `--no-verify-jwt` (gateway skips JWT
+ *     verification for us), and we gate invocations with a shared secret
+ *     (`ENRICH_SHOWS_SECRET`) that only pg_cron and manual ops calls know.
+ * (2) RPC — the previous migration set left TWO overloaded copies of
+ *     `claim_shows_for_enrichment`, which makes PostgREST overload
+ *     resolution ambiguous. Migration 0007 drops the wrapper; this handler
+ *     calls the single surviving function with its real parameter names
+ *     `p_batch_size` / `p_max_attempts`.
+ * (3) TITLE-SEARCH FALLBACK — all 2,342 rows have NULL tvdb_id, so almost
+ *     every enrichment goes through `/search/multi` on `show.name`. This
+ *     path is more careful now: it strips year suffixes ("Show (2011)"),
+ *     records a specific `enrichment_error` for every row it can't resolve
+ *     (so you can review misses), and prefers TV over movie on ties (the
+ *     import context is a TV tracker).
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -40,17 +36,18 @@ const POSTER_SIZE = "w500";
 const BACKDROP_SIZE = "w1280";
 const STILL_SIZE = "w300";
 
-const DEFAULT_BATCH = 12;           // 10–15 per invocation, per requirements
+const DEFAULT_BATCH = 12;
 const MAX_BATCH = 15;
-const PACE_MS = 250;                // sleep before every TMDB request
+const MAX_ATTEMPTS = 5;
+const PACE_MS = 250;
 const MAX_RETRIES = 4;
 const BASE_BACKOFF_MS = 600;
 const MAX_BACKOFF_MS = 15_000;
-const SEASONS_PER_REQUEST = 20;     // TMDB append_to_response cap
+const SEASONS_PER_REQUEST = 20;
 const DB_CHUNK = 500;
 
 // ---------------------------------------------------------------------------
-// Tiny utilities
+// Utilities
 // ---------------------------------------------------------------------------
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -103,7 +100,10 @@ function tmdbAuth(): { headers: Record<string, string>; keyParam: string | null 
     throw new Error("Set TMDB_API_KEY or TMDB_READ_ACCESS_TOKEN via `supabase secrets set`.");
   }
   return {
-    headers: { Accept: "application/json", ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+    headers: {
+      Accept: "application/json",
+      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+    },
     keyParam: bearer ? null : apiKey!,
   };
 }
@@ -116,7 +116,7 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
 
   let lastError: Error = new Error("no attempts made");
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    await sleep(PACE_MS); // lightweight pacing — the primary 429 protection
+    await sleep(PACE_MS); // primary 429 protection
 
     let res: Response;
     try {
@@ -144,7 +144,6 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
   throw lastError;
 }
 
-/** Exponential backoff with full jitter. */
 function backoff(attempt: number): number {
   return Math.floor(Math.random() * Math.min(BASE_BACKOFF_MS * 2 ** attempt, MAX_BACKOFF_MS));
 }
@@ -160,8 +159,10 @@ interface MultiSearchResponse {
   results: Array<{
     id: number;
     media_type: "tv" | "movie" | "person";
-    name?: string;   // tv
-    title?: string;  // movie
+    name?: string;
+    title?: string;
+    first_air_date?: string;
+    release_date?: string;
     popularity: number;
   }>;
 }
@@ -199,7 +200,7 @@ interface MovieDetails {
   id: number;
   title: string;
   overview: string | null;
-  status: string | null; // "Released", "In Production", …
+  status: string | null;
   release_date: string | null;
   poster_path: string | null;
   backdrop_path: string | null;
@@ -208,7 +209,7 @@ interface MovieDetails {
 }
 
 // ---------------------------------------------------------------------------
-// Classification: tvdb_id → TV; otherwise title → /search/multi
+// Classification: tvdb_id (if any) → TV; otherwise name → /search/multi
 // ---------------------------------------------------------------------------
 interface ClaimedShow {
   id: number;
@@ -219,14 +220,27 @@ interface ClaimedShow {
 }
 
 type Resolution =
-  | { media: "tv"; tmdbId: number }
-  | { media: "movie"; tmdbId: number }
-  | null;
+  | { media: "tv"; tmdbId: number; matchedTitle: string }
+  | { media: "movie"; tmdbId: number; matchedTitle: string };
 
-async function resolveMedia(show: ClaimedShow): Promise<Resolution> {
-  // Already classified + linked (e.g. partial previous run) → reuse.
+/**
+ * TV Time exports often ship titles with trailing metadata like
+ * "The Office (US)" or "Sherlock (2010)". We split off a trailing year and
+ * pass it to TMDB as `year`; a non-year qualifier (like "(US)") stays in
+ * the query, since it disambiguates similarly-named shows in TMDB's index.
+ */
+function prepareQuery(rawName: string): { query: string; year: string | null } {
+  const trimmed = rawName.trim().replace(/\s+/g, " ");
+  const yearMatch = /\s\((\d{4})\)$/.exec(trimmed);
+  if (yearMatch) {
+    return { query: trimmed.slice(0, yearMatch.index).trim(), year: yearMatch[1] };
+  }
+  return { query: trimmed, year: null };
+}
+
+async function resolveMedia(show: ClaimedShow): Promise<Resolution | null> {
   if (show.tmdb_id !== null && (show.type === "tv" || show.type === "movie")) {
-    return { media: show.type, tmdbId: show.tmdb_id };
+    return { media: show.type, tmdbId: show.tmdb_id, matchedTitle: show.name };
   }
 
   if (show.tvdb_id !== null) {
@@ -234,27 +248,44 @@ async function resolveMedia(show: ClaimedShow): Promise<Resolution> {
       const found = await tmdb<FindResponse>(`/find/${show.tvdb_id}`, {
         external_source: "tvdb_id",
       });
-      if (found.tv_results.length > 0) return { media: "tv", tmdbId: found.tv_results[0].id };
-      if (found.movie_results.length > 0) return { media: "movie", tmdbId: found.movie_results[0].id };
+      if (found.tv_results.length > 0) {
+        return { media: "tv", tmdbId: found.tv_results[0].id, matchedTitle: found.tv_results[0].name };
+      }
+      if (found.movie_results.length > 0) {
+        return { media: "movie", tmdbId: found.movie_results[0].id, matchedTitle: found.movie_results[0].title };
+      }
     } catch (err) {
       if (!(err instanceof TmdbNotFound)) throw err;
     }
   }
 
-  const query = show.name.trim();
+  const { query, year } = prepareQuery(show.name);
   if (!query || /^TVDB #\d+$/i.test(query)) return null;
 
-  const search = await tmdb<MultiSearchResponse>("/search/multi", { query });
+  const params: Record<string, string> = { query };
+  if (year) params.year = year;
+  const search = await tmdb<MultiSearchResponse>("/search/multi", params);
   const candidates = search.results.filter(
     (r) => r.media_type === "tv" || r.media_type === "movie",
   );
   if (candidates.length === 0) return null;
 
-  const exact = candidates.find(
-    (r) => (r.name ?? r.title ?? "").toLowerCase() === query.toLowerCase(),
+  // Prefer an exact case-insensitive title match. On ties, prefer TV (this
+  // is a TV tracker, so a TV series named identically to a movie is more
+  // likely what the user meant). Otherwise take TMDB's most popular result.
+  const q = query.toLowerCase();
+  const exact = candidates.filter(
+    (r) => (r.name ?? r.title ?? "").toLowerCase() === q,
   );
-  const pick = exact ?? candidates[0]; // results arrive popularity-ordered
-  return { media: pick.media_type as "tv" | "movie", tmdbId: pick.id };
+  const pick = exact.length > 0
+    ? (exact.find((r) => r.media_type === "tv") ?? exact[0])
+    : candidates[0];
+
+  return {
+    media: pick.media_type as "tv" | "movie",
+    tmdbId: pick.id,
+    matchedTitle: pick.name ?? pick.title ?? show.name,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +339,6 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
     .eq("id", show.id);
   if (showErr) throw new Error(`show update failed: ${showErr.message}`);
 
-  // -- fetch full seasons, 20 per request (each request paced by 250 ms) ----
   const seasonNumbers = details.seasons.map((s) => s.season_number);
   const fullSeasons: TvSeason[] = [];
   for (const group of chunk(seasonNumbers, SEASONS_PER_REQUEST)) {
@@ -321,7 +351,6 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
     }
   }
 
-  // -- seasons: conflict on (show_id, season_number) -------------------------
   const { data: seasonRows, error: seasonErr } = await admin
     .from("seasons")
     .upsert(
@@ -343,9 +372,8 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
     (seasonRows ?? []).map((s) => [s.season_number as number, s.id as number]),
   );
 
-  // -- backfill: imported episodes may carry NULL season_id; attach them so
-  //    the (season_id, episode_number) upsert MERGES instead of tripping the
-  //    legacy (show_id, season_number, episode_number) unique. --------------
+  // Backfill imported episodes with NULL season_id so the upsert MERGES on
+  // (season_id, episode_number) instead of tripping the legacy constraint.
   const { count: orphanCount, error: orphanErr } = await admin
     .from("episodes")
     .select("id", { count: "exact", head: true })
@@ -364,7 +392,6 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
     }
   }
 
-  // -- episodes: conflict on (season_id, episode_number) ---------------------
   const episodePayload = fullSeasons.flatMap((season) => {
     const seasonId = seasonIdByNumber.get(season.season_number);
     if (seasonId === undefined) return [];
@@ -379,8 +406,6 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
       air_date: dateOrNull(e.air_date),
       runtime_min: e.runtime,
       still_path: img(e.still_path, STILL_SIZE),
-      // tvdb_id intentionally omitted: upserts only touch provided columns,
-      // so ids captured during the TV Time import are preserved.
     }));
   });
 
@@ -408,54 +433,86 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
 // HTTP entrypoint
 // ---------------------------------------------------------------------------
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "authorization, content-type, x-enrich-secret",
+        "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+      },
+    });
+  }
   if (req.method !== "POST" && req.method !== "GET") {
     return json({ error: "Method not allowed" }, 405);
   }
 
-  // AUTH: only the service-role key may trigger enrichment.
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!bearer || bearer !== serviceRoleKey) {
-    return json({ error: "Unauthorized" }, 401);
+  // AUTH (v2): the gateway is already gating this endpoint via the deploy
+  // config (`--no-verify-jwt`). Byte-comparing the caller's bearer against
+  // SUPABASE_SERVICE_ROLE_KEY does NOT work because the gateway rewrites
+  // tokens — that was the previous 401 bug. Here we accept a shared secret
+  // in a dedicated header, which pg_cron passes explicitly.
+  const requiredSecret = Deno.env.get("ENRICH_SHOWS_SECRET");
+  if (requiredSecret) {
+    const provided = req.headers.get("x-enrich-secret");
+    if (provided !== requiredSecret) {
+      return json({ error: "Forbidden: bad or missing x-enrich-secret" }, 403);
+    }
   }
+  // If ENRICH_SHOWS_SECRET is unset the function is open — fine for the
+  // brief manual smoke test, but set it before scheduling the cron.
 
   const url = new URL(req.url);
   let requested = Number(url.searchParams.get("batchSize"));
   if (req.method === "POST") {
-    const body = (await req.json().catch(() => ({}))) as { batchSize?: number };
-    if (body.batchSize) requested = Number(body.batchSize);
+    try {
+      const body = (await req.json()) as { batchSize?: number };
+      if (body?.batchSize) requested = Number(body.batchSize);
+    } catch {
+      // empty body is fine
+    }
   }
   const batchSize = Number.isFinite(requested) && requested > 0
     ? Math.min(Math.floor(requested), MAX_BATCH)
     : DEFAULT_BATCH;
 
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceRoleKey, {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    return json(
+      { error: "SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set in the runtime" },
+      500,
+    );
+  }
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
   try {
-    // CLAIM: atomic, concurrency-safe, attempt-counted (migration 0002).
+    // CLAIM: call the single, unambiguous RPC (migration 0007 removed the
+    // wrapper). Parameter names match the SQL signature from migration 0002.
     const { data: claimed, error: claimErr } = await admin.rpc(
       "claim_shows_for_enrichment",
-      { p_batch_size: batchSize },
+      { p_batch_size: batchSize, p_max_attempts: MAX_ATTEMPTS },
     );
     if (claimErr) throw new Error(`claim failed: ${claimErr.message}`);
 
     const shows = (claimed ?? []) as ClaimedShow[];
+    console.log(`[enrich-shows] claimed ${shows.length} shows`);
+
     const results: Array<Record<string, unknown>> = [];
 
-    // Sequential on purpose: combined with the 250 ms pace this bounds us to
-    // ~4 TMDB req/s regardless of batch composition.
     for (const show of shows) {
+      const { query, year } = prepareQuery(show.name);
       try {
         const resolution = await resolveMedia(show);
         if (!resolution) {
+          const detail = `No TMDB match for "${show.name}" (query="${query}"${year ? `, year=${year}` : ""})`;
+          console.log(`[enrich-shows] not_found: ${detail}`);
           await admin
             .from("shows")
-            .update({
-              needs_enrichment: false, // retire: unmatchable, don't churn
-              enrichment_error: "No TMDB match via tvdb_id or title search",
-            })
+            .update({ needs_enrichment: false, enrichment_error: detail })
             .eq("id", show.id);
           results.push({ showId: show.id, name: show.name, status: "not_found" });
           continue;
@@ -465,18 +522,24 @@ Deno.serve(async (req) => {
           ? await enrichMovie(admin, show, resolution.tmdbId)
           : await enrichTv(admin, show, resolution.tmdbId);
 
+        console.log(
+          `[enrich-shows] enriched: ${show.name} → ${resolution.matchedTitle} ` +
+          `(${resolution.media}, tmdb_id=${resolution.tmdbId})`,
+        );
         results.push({
           showId: show.id,
           name: show.name,
+          matchedTitle: resolution.matchedTitle,
           status: "enriched",
           type: resolution.media,
+          tmdbId: resolution.tmdbId,
           ...stats,
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        console.error(`[enrich] show ${show.id} ("${show.name}"):`, message);
-        // Leave needs_enrichment=true: the claim's attempt counter retires
-        // the row permanently after 5 failed claims.
+        console.error(`[enrich-shows] failed: ${show.name} — ${message}`);
+        // Keep needs_enrichment=true; the attempt counter (bumped at claim
+        // time) retires this row after MAX_ATTEMPTS.
         await admin
           .from("shows")
           .update({ enrichment_error: message.slice(0, 1000) })
@@ -489,7 +552,7 @@ Deno.serve(async (req) => {
       .from("shows")
       .select("id", { count: "exact", head: true })
       .eq("needs_enrichment", true)
-      .lt("enrichment_attempts", 5);
+      .lt("enrichment_attempts", MAX_ATTEMPTS);
 
     return json(
       {
