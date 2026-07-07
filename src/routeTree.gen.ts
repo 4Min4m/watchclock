@@ -10,8 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as DiscoverRouteImport } from './routes/discover'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
 import { Route as AppShowsRouteImport } from './routes/_app/shows'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -26,6 +29,16 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DiscoverRoute = DiscoverRouteImport.update({
+  id: '/discover',
+  path: '/discover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
@@ -33,6 +46,11 @@ const AppRoute = AppRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppWatchlistRoute = AppWatchlistRouteImport.update({
@@ -78,6 +96,8 @@ const AppShowsSlugRoute = AppShowsSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
   '/dashboard': typeof AppDashboardRoute
   '/history': typeof AppHistoryRoute
@@ -85,17 +105,21 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/shows': typeof AppShowsRouteWithChildren
   '/watchlist': typeof AppWatchlistRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/shows/$slug': typeof AppShowsSlugRoute
   '/shows/': typeof AppShowsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
   '/dashboard': typeof AppDashboardRoute
   '/history': typeof AppHistoryRoute
   '/import': typeof AppImportRoute
   '/settings': typeof AppSettingsRoute
   '/watchlist': typeof AppWatchlistRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/shows/$slug': typeof AppShowsSlugRoute
   '/shows': typeof AppShowsIndexRoute
 }
@@ -103,6 +127,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/about': typeof AboutRoute
+  '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/history': typeof AppHistoryRoute
@@ -110,6 +136,7 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/shows': typeof AppShowsRouteWithChildren
   '/_app/watchlist': typeof AppWatchlistRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/_app/shows/$slug': typeof AppShowsSlugRoute
   '/_app/shows/': typeof AppShowsIndexRoute
 }
@@ -117,6 +144,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
+    | '/discover'
     | '/login'
     | '/dashboard'
     | '/history'
@@ -124,23 +153,29 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shows'
     | '/watchlist'
+    | '/auth/callback'
     | '/shows/$slug'
     | '/shows/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
+    | '/discover'
     | '/login'
     | '/dashboard'
     | '/history'
     | '/import'
     | '/settings'
     | '/watchlist'
+    | '/auth/callback'
     | '/shows/$slug'
     | '/shows'
   id:
     | '__root__'
     | '/'
     | '/_app'
+    | '/about'
+    | '/discover'
     | '/login'
     | '/_app/dashboard'
     | '/_app/history'
@@ -148,6 +183,7 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/shows'
     | '/_app/watchlist'
+    | '/auth/callback'
     | '/_app/shows/$slug'
     | '/_app/shows/'
   fileRoutesById: FileRoutesById
@@ -155,7 +191,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  AboutRoute: typeof AboutRoute
+  DiscoverRoute: typeof DiscoverRoute
   LoginRoute: typeof LoginRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -165,6 +204,20 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/discover': {
+      id: '/discover'
+      path: '/discover'
+      fullPath: '/discover'
+      preLoaderRoute: typeof DiscoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app': {
@@ -179,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/watchlist': {
@@ -277,7 +337,10 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  AboutRoute: AboutRoute,
+  DiscoverRoute: DiscoverRoute,
   LoginRoute: LoginRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

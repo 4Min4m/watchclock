@@ -1,24 +1,25 @@
-import { createFileRoute, Outlet, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { useAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabase"; // Added for direct session verification
 
 export const Route = createFileRoute("/_app")({
   ssr: false,
+  // Route guard that executes before component loading
+  beforeLoad: async ({ location }) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href }, // Preserves current URL to redirect back after login
+      });
+    }
+  },
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { session, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    );
-  }
-
-  if (!session) return <Navigate to="/login" replace />;
+  // No need to check session, loading state, or handle Navigate redirects here anymore!
+  // Authentication is already validated in the beforeLoad guard above before this component mounts.
 
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
