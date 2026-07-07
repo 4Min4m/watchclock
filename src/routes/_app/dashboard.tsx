@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Check, Loader2, Play, Sparkles, Upload, Tv } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -21,7 +20,28 @@ export const Route = createFileRoute("/_app/dashboard")({
 
 const LIBRARY_PAGE_SIZE = 18;
 
-/** Real "Up next": one aired, unwatched episode per watching show (RPC). */
+/**
+ * Fetch the caller's profile for the greeting. Falls back to the email
+ * local-part if display_name / username are still blank (unlikely once
+ * signup completes, but keeps first-render sane).
+ */
+function useProfile(userId?: string) {
+  return useQuery({
+    enabled: !!userId,
+    queryKey: ["profile", userId],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("display_name, username")
+        .eq("id", userId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
 function useUpNext(userId?: string) {
   return useQuery({
     enabled: !!userId,
@@ -34,23 +54,38 @@ function useUpNext(userId?: string) {
   });
 }
 
-/** Paginated library with per-show progress and a window total (RPC). */
+/**
+ * Library pagination — TRUE offset pagination via useInfiniteQuery.
+ *
+ * The previous version grew p_limit on each click (page * 18) at offset 0.
+ * That re-fetched the entire library on every load-more AND collided with
+ * the SQL cap (least(p_limit, 60)), which is why "Load 18 more" appeared to
+ * freeze at exactly 60 rows: the server kept returning the same 60 and the
+ * React state never changed.
+ *
+ * Now we request one page at a time with a moving offset and accumulate
+ * pages in-cache — the cost per click is constant regardless of library
+ * size, and the (raised) SQL cap of 200 only bounds each individual page.
+ */
 function useLibrary(userId?: string) {
-  const [pages, setPages] = useState(1);
-  const q = useQuery({
+  return useInfiniteQuery({
     enabled: !!userId,
-    queryKey: ["library", userId, pages],
-    queryFn: async () => {
+    queryKey: ["library", userId],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
       const { data, error } = await supabase.rpc("get_library", {
-        p_limit: LIBRARY_PAGE_SIZE * pages,
-        p_offset: 0,
+        p_limit: LIBRARY_PAGE_SIZE,
+        p_offset: pageParam,
       });
       if (error) throw error;
       return (data ?? []) as LibraryRow[];
     },
-    placeholderData: (prev) => prev,
+    getNextPageParam: (lastPage, allPages) => {
+      const total = lastPage[0]?.total_shows ?? 0;
+      const loaded = allPages.reduce((n, p) => n + p.length, 0);
+      return loaded < total ? loaded : undefined;
+    },
   });
-  return { ...q, loadMore: () => setPages((p) => p + 1) };
 }
 
 function libraryRowToShow(row: LibraryRow): Show {
@@ -67,11 +102,23 @@ function greeting() {
 
 function Dashboard() {
   const { user } = useAuth();
+  const profile = useProfile(user?.id);
   const upNext = useUpNext(user?.id);
   const library = useLibrary(user?.id);
 
-  const totalShows = library.data?.[0]?.total_shows ?? 0;
-  const shownShows = library.data?.length ?? 0;
+  const displayName =
+    profile.data?.display_name?.trim() ||
+    profile.data?.username?.trim() ||
+    user?.email?.split("@")[0] ||
+    "there";
+
+  const libraryRows = library.data?.pages.flat() ?? [];
+  const totalShows =
+    library.data?.pages.at(-1)?.[0]?.total_shows ??
+    library.data?.pages[0]?.[0]?.total_shows ??
+    0;
+  const shownShows = libraryRows.length;
+  const nextBatch = Math.min(LIBRARY_PAGE_SIZE, Math.max(0, Number(totalShows) - shownShows));
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
@@ -87,9 +134,7 @@ function Dashboard() {
           </div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
             {greeting()},{" "}
-            <span className="text-primary">
-              {user?.email?.split("@")[0] ?? "there"}
-            </span>
+            <span className="text-primary">{displayName}</span>
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">
             Pick up where you left off, discover new stories, and keep your library in sync.
@@ -129,10 +174,16 @@ function Dashboard() {
           subtitle="Everything in your library"
           icon={<Tv className="h-4 w-4" />}
         />
-        {library.data && library.data.length > 0 ? (
+        {library.isLoading ? (
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
+            ))}
+          </div>
+        ) : libraryRows.length > 0 ? (
           <>
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-              {library.data.map((row, i) => (
+              {libraryRows.map((row, i) => (
                 <ShowCard key={row.show_id} show={libraryRowToShow(row)} index={i} />
               ))}
             </div>
@@ -140,33 +191,26 @@ function Dashboard() {
               <div className="text-xs text-muted-foreground">
                 Showing {shownShows} of {totalShows} shows
               </div>
-              {shownShows < totalShows && (
+              {library.hasNextPage && (
                 <Button
                   variant="outline"
-                  onClick={library.loadMore}
-                  disabled={library.isFetching}
+                  onClick={() => library.fetchNextPage()}
+                  disabled={library.isFetchingNextPage}
                 >
-                  {library.isFetching ? (
+                  {library.isFetchingNextPage ? (
                     <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   ) : null}
-                  Load {Math.min(LIBRARY_PAGE_SIZE, totalShows - shownShows)} more
+                  Load {nextBatch} more
                 </Button>
               )}
             </div>
           </>
-        ) : library.isLoading ? (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
-            ))}
-          </div>
         ) : null}
       </section>
     </div>
   );
 }
 
-/** One-tap logging: the flagship interaction, now backed by the real schema. */
 function UpNextCard({ item, index }: { item: UpNextRow; index: number }) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -233,7 +277,7 @@ function UpNextCard({ item, index }: { item: UpNextRow; index: number }) {
               className="mt-3 w-full"
               disabled={markWatched.isPending}
               onClick={(e) => {
-                e.preventDefault(); // stay on the dashboard; the card is a Link
+                e.preventDefault();
                 e.stopPropagation();
                 markWatched.mutate();
               }}

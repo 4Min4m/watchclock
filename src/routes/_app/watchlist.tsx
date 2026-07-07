@@ -34,6 +34,46 @@ const STATUS_ORDER: WatchlistStatus[] = [
   "archived",
 ];
 
+/**
+ * PostgREST enforces a `db-max-rows` cap on every request — on Supabase's
+ * default this is 1000 rows, silently truncated (the response even ships a
+ * `Content-Range: 0-999/2308` header we weren't reading). That's why our
+ * 2308-item imported watchlist was appearing as 1000.
+ *
+ * Fix: request explicit pages with `.range(from, to)` and stitch them.
+ * `count: 'exact'` gives us the true total on every response, so the loop
+ * knows when to stop even if new items are added mid-fetch. Page size 800
+ * stays comfortably under the cap AND keeps most users to a single request.
+ */
+const PAGE_SIZE = 800;
+
+async function fetchAllWatchlistItems(userId: string): Promise<Item[]> {
+  const all: Item[] = [];
+  let offset = 0;
+
+  // Hard safety fuse — we should never need more than a handful of pages.
+  // Prevents an infinite loop if the count header ever gets wedged.
+  for (let iteration = 0; iteration < 25; iteration++) {
+    const { data, count, error } = await supabase
+      .from("watchlist_items")
+      .select("id, added_at, status, show_id, shows(*)", { count: "exact" })
+      .eq("user_id", userId)
+      .order("added_at", { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) throw error;
+
+    const batch = (data ?? []) as unknown as Item[];
+    all.push(...batch);
+
+    const total = count ?? all.length;
+    if (batch.length < PAGE_SIZE || all.length >= total) break;
+    offset += PAGE_SIZE;
+  }
+
+  return all;
+}
+
 function WatchlistPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -42,15 +82,7 @@ function WatchlistPage() {
   const q = useQuery({
     enabled: !!user?.id,
     queryKey: ["watchlist", user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("watchlist_items")
-        .select("id, added_at, status, show_id, shows(*)")
-        .eq("user_id", user!.id)
-        .order("added_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as unknown as Item[];
-    },
+    queryFn: () => fetchAllWatchlistItems(user!.id),
   });
 
   const remove = useMutation({
@@ -77,7 +109,7 @@ function WatchlistPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["watchlist"] });
-      qc.invalidateQueries({ queryKey: ["up-next"] }); // status drives Up Next
+      qc.invalidateQueries({ queryKey: ["up-next"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -98,7 +130,6 @@ function WatchlistPage() {
         subtitle="A curated queue of shows you're excited to start."
       />
 
-      {/* Status filter chips — 'archived' preserves TV Time's stopped-watching flag */}
       <div className="mb-8 flex flex-wrap items-center gap-2">
         <FilterChip
           active={!filter}
