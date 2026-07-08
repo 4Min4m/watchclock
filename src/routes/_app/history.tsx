@@ -51,10 +51,11 @@ function HistoryPage() {
       const { data, error, count } = await supabase
         .from("user_watch_history")
         .select(
-          "id, watched_at, source, episodes ( id, name, season_number, episode_number, shows ( id, name, poster_path ) )",
+          "id, watched_at, source, episodes!inner ( id, name, season_number, episode_number, shows!inner ( id, name, poster_path ) )",
           { count: "exact" },
         )
         .eq("user_id", user!.id)
+        .eq("episodes.shows.type", "tv")
         .order("watched_at", { ascending: false })
         .range(pageParam, pageParam + PAGE_SIZE - 1);
       if (error) throw error;

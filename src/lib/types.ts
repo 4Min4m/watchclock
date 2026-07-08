@@ -13,6 +13,7 @@ export interface Show {
   backdrop_path?: string | null;
   genres?: string[] | null;
   network?: string | null;
+  type?: "tv" | "movie" | null;
 }
 
 export interface Season {

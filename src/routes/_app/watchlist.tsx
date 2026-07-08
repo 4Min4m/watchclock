@@ -56,8 +56,9 @@ async function fetchAllWatchlistItems(userId: string): Promise<Item[]> {
   for (let iteration = 0; iteration < 25; iteration++) {
     const { data, count, error } = await supabase
       .from("watchlist_items")
-      .select("id, added_at, status, show_id, shows(*)", { count: "exact" })
+      .select("id, added_at, status, show_id, shows!inner(*)", { count: "exact" })
       .eq("user_id", userId)
+      .eq("shows.type", "tv")
       .order("added_at", { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);
 
