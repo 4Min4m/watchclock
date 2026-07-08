@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard,
+  CalendarDays,
   Tv,
   History,
   Bookmark,
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },  // ← NEW
   { to: "/shows", label: "Shows", icon: Tv },
   { to: "/history", label: "History", icon: History },
   { to: "/watchlist", label: "Watchlist", icon: Bookmark },

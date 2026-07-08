@@ -84,6 +84,21 @@ export interface LibraryRow {
   aired_count: number;
   total_shows: number;
 }
+/** Row of `get_calendar(p_start, p_end)` — one episode airing in the range. */
+export interface CalendarEpisode {
+  episode_id: number;
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  season_number: number;
+  episode_number: number;
+  episode_name: string | null;
+  air_date: string; // YYYY-MM-DD
+  is_watched: boolean;
+  is_series_premiere: boolean;
+  is_season_premiere: boolean;
+  is_season_finale: boolean;
+}
 
 export type WatchlistStatus =
   | "watching"
