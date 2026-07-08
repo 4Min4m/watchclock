@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
 
 const NAV = [
   { label: "Home", to: "/" as const },
@@ -13,6 +14,12 @@ const NAV = [
 export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  // useAuth exposes session AND a `loading` flag while the initial
+  // getSession() resolves. During that window we want the header to render
+  // NEITHER "Sign in / Get Started" NOR "Dashboard / Sign out" — otherwise
+  // authed users see a flash of the guest CTAs on hard refresh. Reserving a
+  // fixed-width slot until we know keeps the layout from jumping.
+  const { user, signOut, loading: authLoading } = useAuth();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -59,15 +66,47 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link
-            to="/login"
-            className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground md:inline"
-          >
-            Sign in
-          </Link>
-          <Button asChild size="sm" className="h-10 rounded-full px-5 font-medium amber-glow">
-            <Link to="/login">Get Started</Link>
-          </Button>
+          {authLoading ? (
+            // Reserve horizontal space during hydration to prevent layout
+            // shift. Width matches the widest CTA combination on md+.
+            <div className="hidden h-10 w-[168px] md:block" aria-hidden />
+          ) : user ? (
+            <>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="hidden h-10 rounded-full px-4 font-medium md:inline-flex"
+              >
+                <Link to="/dashboard">
+                  <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                  Dashboard
+                </Link>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => signOut()}
+                className="hidden h-10 rounded-full px-4 font-medium md:inline-flex"
+                aria-label="Sign out"
+              >
+                <LogOut className="mr-1.5 h-4 w-4" />
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground md:inline"
+              >
+                Sign in
+              </Link>
+              <Button asChild size="sm" className="h-10 rounded-full px-5 font-medium amber-glow">
+                <Link to="/login">Get Started</Link>
+              </Button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -92,6 +131,49 @@ export function SiteHeader() {
                 {item.label}
               </Link>
             ))}
+            {/* Auth CTA in the mobile drawer too, so the mobile UX matches. */}
+            <div className="mt-2 border-t border-border/60 pt-3">
+              {authLoading ? null : user ? (
+                <>
+                  <Link
+                    to="/dashboard"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-2 rounded-md px-3 py-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <LayoutDashboard className="h-4 w-4" />
+                    Dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      signOut();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-3 text-left text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    onClick={() => setOpen(false)}
+                    className="rounded-md px-3 py-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    to="/login"
+                    onClick={() => setOpen(false)}
+                    className="rounded-md px-3 py-3 text-sm font-semibold text-primary hover:bg-muted"
+                  >
+                    Get Started
+                  </Link>
+                </>
+              )}
+            </div>
           </nav>
         </div>
       )}

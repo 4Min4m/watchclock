@@ -61,7 +61,13 @@ function ShowDetail() {
     },
   });
 
+  const isMovie = showQ.data?.type === "movie";
+  // Un-enriched shell rows have null `type`; assume TV so they don't get
+  // stuck showing the movie placeholder before enrichment lands.
+  const isTv = showQ.data?.type === "tv" || (showQ.data && !showQ.data.type);
+
   const seasonsQ = useQuery({
+    enabled: isTv,
     queryKey: ["seasons", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -75,6 +81,7 @@ function ShowDetail() {
   });
 
   const episodesQ = useQuery({
+    enabled: isTv,
     queryKey: ["episodes", id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -93,7 +100,7 @@ function ShowDetail() {
    * episodes FK with an inner embed.
    */
   const watchedQ = useQuery({
-    enabled: !!user?.id,
+    enabled: !!user?.id && isTv,
     queryKey: ["watched", id, user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -211,6 +218,10 @@ function ShowDetail() {
         </Button>
       </div>
     );
+  }
+
+  if (isMovie) {
+    return <MovieDetail show={show} />;
   }
 
   const bg = backdropUrl(show.backdrop_path);
@@ -788,6 +799,90 @@ function CommentThread({ episodeId }: { episodeId: number }) {
             </Button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function MovieDetail({ show }: { show: Show }) {
+  const bg = backdropUrl(show.backdrop_path);
+  return (
+    <div className="relative min-h-screen">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] overflow-hidden">
+        {bg ? (
+          <>
+            <img
+              src={bg}
+              alt=""
+              className="h-full w-full object-cover object-top"
+              style={{ filter: "blur(2px) brightness(0.55) saturate(1.1)" }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/70 to-background" />
+          </>
+        ) : (
+          <div className="h-full w-full" style={{ background: "var(--gradient-radial-amber)" }} />
+        )}
+      </div>
+
+      <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="grid gap-8 md:grid-cols-[280px_1fr]"
+        >
+          <PosterImage
+            path={show.poster_path}
+            alt={show.name}
+            className="aspect-[2/3] w-full max-w-[280px] rounded-2xl border border-border shadow-[var(--shadow-card)]"
+          />
+          <div className="min-w-0">
+            {show.genres && show.genres.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {show.genres.slice(0, 4).map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-full border border-border bg-card/60 px-2.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-primary">
+              Movie
+            </div>
+            <h1 className="text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
+              {show.name}
+            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+              {show.first_air_date && <span>{show.first_air_date.slice(0, 4)}</span>}
+              {show.status && <span>· {show.status}</span>}
+            </div>
+            {show.overview && (
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
+                {show.overview}
+              </p>
+            )}
+          </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.15 }}
+          className="mt-12 rounded-3xl border border-border bg-card p-8 text-center"
+        >
+          <h2 className="text-xl font-semibold">Movie tracking is coming soon</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            Watch'Clock is a TV tracker for now — dedicated movie features
+            (progress, ratings, discussion) are on the roadmap. Your imported
+            watch history for this movie is safe.
+          </p>
+          <Button asChild variant="outline" className="mt-6">
+            <Link to="/shows">Back to shows</Link>
+          </Button>
+        </motion.div>
       </div>
     </div>
   );

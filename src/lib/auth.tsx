@@ -24,8 +24,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
+          // Ghost-guest fix: signOut clears storage but doesn't navigate. On
+          // SIGNED_OUT we hard-reload to `/` so the auth guard re-runs cleanly
+          // and any component holding stale user state is discarded. Full
+          // reload > router navigate here — it also flushes React Query cache
+          // without needing to manually invalidateQueries(user_id) everywhere.
+      if (event === "SIGNED_OUT") {
+        window.location.href = "/";
+     }
     });
     return () => {
       mounted = false;
