@@ -182,3 +182,15 @@ export interface WatchlistOverviewItem {
   segment: "active" | "not_started" | "caught_up";
   total_items: number;
 }
+
+/** Row of `get_personal_recommendations(p_limit)`. */
+export interface PersonalRecommendation {
+  rec_show_id: number;
+  rec_show_name: string;
+  poster_path: string | null;
+  first_air_date: string | null;
+  source_show_id: number;
+  source_show_name: string;
+  reason: string;
+  confidence_score: number;
+}

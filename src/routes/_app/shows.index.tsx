@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, Sparkles, Tv } from "lucide-react";
+import { Search, Sparkles, Tv, Bookmark, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PageHeader, SectionHeader } from "@/components/layout/PageHeader";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Link } from "@tanstack/react-router";
 import type { Show } from "@/lib/types";
 import { showSlug } from "@/lib/types";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/shows/")({
   ssr: false,
@@ -23,6 +24,16 @@ const SORTS = [
   { id: "recent", label: "Newest" },
 ] as const;
 type SortId = (typeof SORTS)[number]["id"];
+
+interface PersonalRecommendation {
+  rec_show_id: number;
+  rec_show_name: string;
+  poster_path: string | null;
+  source_show_id: number;
+  source_show_name: string;
+  reason: string;
+  confidence_score: number;
+}
 
 function useShows() {
   return useQuery({
@@ -38,65 +49,92 @@ function useShows() {
   });
 }
 
-interface RecRow {
-  id: number;
-  reason: string;
-  confidence_score: number;
-  source_show_id: number;
-  show: Show | Show[] | null;
-}
-
-/**
- * Personalized "For you": recommendation edges whose SOURCE is a show in the
- * user's watchlist, best confidence first, deduped by target and excluding
- * shows already in the library. Falls back to the global top edges for brand
- * new accounts. (FK hint `!show_recommendations_recommended_show_id_fkey`-style
- * disambiguation is needed because the table has two FKs to shows.)
- */
-function useRecommendations(userId?: string) {
+function usePersonalRecommendations(userId?: string) {
   return useQuery({
     enabled: !!userId,
-    queryKey: ["recommendations", userId],
+    queryKey: ["personal-recs", userId],
     queryFn: async () => {
-      const { data: wl, error: wlErr } = await supabase
-        .from("watchlist_items")
-        .select("show_id")
-        .eq("user_id", userId!);
-      if (wlErr) throw wlErr;
-      const libraryIds = (wl ?? []).map((r) => r.show_id as number);
-
-      let query = supabase
-        .from("show_recommendations")
-        .select("id, reason, confidence_score, source_show_id, show:shows!recommended_show_id(*)")
-        .order("confidence_score", { ascending: false })
-        .limit(40);
-      if (libraryIds.length > 0) query = query.in("source_show_id", libraryIds);
-
-      const { data, error } = await query;
+      const { data, error } = await supabase.rpc("get_personal_recommendations", {
+        p_limit: 12,
+      });
       if (error) throw error;
-
-      const rows = (data ?? []) as unknown as RecRow[];
-      const inLibrary = new Set(libraryIds);
-      const seen = new Set<number>();
-      const out: RecRow[] = [];
-      for (const r of rows) {
-        const s = Array.isArray(r.show) ? r.show[0] : r.show;
-        if (!s) continue;
-        const id = Number(s.id);
-        if (inLibrary.has(id) || seen.has(id)) continue;
-        seen.add(id);
-        out.push(r);
-        if (out.length >= 12) break;
-      }
-      return out;
+      return (data ?? []) as PersonalRecommendation[];
     },
   });
+}
+
+function RecommendationCard({ rec, index }: { rec: PersonalRecommendation; index: number }) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+
+  const bookmark = useMutation({
+    mutationFn: async () => {
+      if (!user) throw new Error("Not signed in");
+      const { error } = await supabase.from("watchlist_items").upsert(
+        { user_id: user.id, show_id: rec.rec_show_id, status: "plan_to_watch" },
+        { onConflict: "user_id,show_id" },
+      );
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(`${rec.rec_show_name} added to watchlist`);
+      // Dedupe is server-side, so refetching the recs makes the card
+      // disappear and a new suggestion slide in — satisfying feedback loop.
+      qc.invalidateQueries({ queryKey: ["personal-recs"] });
+      qc.invalidateQueries({ queryKey: ["watchlist"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, delay: Math.min(index * 0.04, 0.3) }}
+      className="group relative overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-primary/40"
+    >
+      <Link
+        to="/shows/$slug"
+        params={{ slug: showSlug({ id: rec.rec_show_id, name: rec.rec_show_name }) }}
+      >
+        <PosterImage
+          path={rec.poster_path}
+          alt={rec.rec_show_name}
+          className="aspect-[2/3] w-full"
+        />
+      </Link>
+      {/* 1-tap bookmark overlay */}
+      <button
+        type="button"
+        onClick={() => bookmark.mutate()}
+        disabled={bookmark.isPending}
+        className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 backdrop-blur transition-all hover:bg-primary hover:text-primary-foreground group-hover:opacity-100"
+        aria-label={`Add ${rec.rec_show_name} to watchlist`}
+      >
+        {bookmark.isPending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Bookmark className="h-4 w-4" />
+        )}
+      </button>
+      <div className="p-3">
+        <div className="truncate text-sm font-medium">{rec.rec_show_name}</div>
+        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-primary">
+          <Sparkles className="h-3 w-3 shrink-0" />
+          <span className="truncate">Because you liked {rec.source_show_name}</span>
+        </div>
+        <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+          {rec.reason}
+        </p>
+      </div>
+    </motion.div>
+  );
 }
 
 function ShowsDirectory() {
   const { user } = useAuth();
   const shows = useShows();
-  const recs = useRecommendations(user?.id);
+  const recs = usePersonalRecommendations(user?.id);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortId>("name");
   const [genre, setGenre] = useState<string | null>(null);
@@ -183,41 +221,11 @@ function ShowsDirectory() {
             icon={<Sparkles className="h-4 w-4" />}
           />
           <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {(recs.data ?? []).map((r, i) => {
-              const s = Array.isArray(r.show) ? r.show[0] : r.show;
-              if (!s) return null;
-              return (
-                <motion.div
-                  key={r.id}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.35, delay: i * 0.03 }}
-                  className="w-48 shrink-0 snap-start"
-                >
-                  <Link
-                    to="/shows/$slug"
-                    params={{ slug: showSlug(s) }}
-                    className="block overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-primary/40"
-                  >
-                    <PosterImage
-                      path={s.poster_path}
-                      alt={s.name}
-                      className="aspect-[2/3] w-full"
-                    />
-                    <div className="p-3">
-                      <div className="truncate text-sm font-medium">{s.name}</div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-primary">
-                        <Sparkles className="h-3 w-3" />
-                        {(r.confidence_score * 100).toFixed(0)}% match
-                      </div>
-                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
-                        {r.reason}
-                      </p>
-                    </div>
-                  </Link>
-                </motion.div>
-              );
-            })}
+            {(recs.data ?? []).map((rec, i) => (
+              <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
+                <RecommendationCard rec={rec} index={i} />
+              </div>
+            ))}
           </div>
         </section>
       )}

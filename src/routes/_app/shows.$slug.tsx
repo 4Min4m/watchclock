@@ -163,6 +163,8 @@ function ShowDetail() {
       qc.invalidateQueries({ queryKey: ["up-next"] });
       qc.invalidateQueries({ queryKey: ["library"] });
       qc.invalidateQueries({ queryKey: ["history"] });
+      qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
+      qc.invalidateQueries({ queryKey: ["watchlist"] });   
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -472,6 +474,8 @@ function SeasonAccordion({
       qc.invalidateQueries({ queryKey: ["library"] });
       qc.invalidateQueries({ queryKey: ["history"] });
       qc.invalidateQueries({ queryKey: ["calendar"] });
+      qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
+      qc.invalidateQueries({ queryKey: ["watchlist"] }); 
     },
     onError: (e) => toast.error((e as Error).message),
   });
