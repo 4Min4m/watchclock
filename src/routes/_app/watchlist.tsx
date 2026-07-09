@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
-import type { Show, WatchlistStatus } from "@/lib/types";
+import type { Show, WatchlistStatus, WatchlistOverviewItem } from "@/lib/types";
 import { showSlug, WATCHLIST_STATUS_LABEL } from "@/lib/types";
 import { toast } from "sonner";
 
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_app/watchlist")({
   component: WatchlistPage,
 });
 
-interface Item {
+interface LegacyItem {
   id: number;
   added_at: string;
   status: WatchlistStatus;
@@ -34,46 +34,33 @@ const STATUS_ORDER: WatchlistStatus[] = [
   "archived",
 ];
 
-/**
- * PostgREST enforces a `db-max-rows` cap on every request — on Supabase's
- * default this is 1000 rows, silently truncated (the response even ships a
- * `Content-Range: 0-999/2308` header we weren't reading). That's why our
- * 2308-item imported watchlist was appearing as 1000.
- *
- * Fix: request explicit pages with `.range(from, to)` and stitch them.
- * `count: 'exact'` gives us the true total on every response, so the loop
- * knows when to stop even if new items are added mid-fetch. Page size 800
- * stays comfortably under the cap AND keeps most users to a single request.
- */
-const PAGE_SIZE = 800;
+const PAGE_SIZE = 500;
 
-async function fetchAllWatchlistItems(userId: string): Promise<Item[]> {
-  const all: Item[] = [];
+async function fetchWatchlistOverview(): Promise<WatchlistOverviewItem[]> {
+  const all: WatchlistOverviewItem[] = [];
   let offset = 0;
-
-  // Hard safety fuse — we should never need more than a handful of pages.
-  // Prevents an infinite loop if the count header ever gets wedged.
-  for (let iteration = 0; iteration < 25; iteration++) {
-    const { data, count, error } = await supabase
-      .from("watchlist_items")
-      .select("id, added_at, status, show_id, shows!inner(*)", { count: "exact" })
-      .eq("user_id", userId)
-      .eq("shows.type", "tv")
-      .order("added_at", { ascending: false })
-      .range(offset, offset + PAGE_SIZE - 1);
-
+  
+  for (let i = 0; i < 25; i++) {
+    const { data, error } = await supabase.rpc("get_watchlist_overview", {
+      p_limit: PAGE_SIZE,
+      p_offset: offset,
+    });
     if (error) throw error;
-
-    const batch = (data ?? []) as unknown as Item[];
+    const batch = (data ?? []) as WatchlistOverviewItem[];
     all.push(...batch);
-
-    const total = count ?? all.length;
+    const total = batch[0]?.total_items ?? all.length;
     if (batch.length < PAGE_SIZE || all.length >= total) break;
     offset += PAGE_SIZE;
   }
-
+  
   return all;
 }
+
+const SEGMENTS = [
+  { key: "active" as const, label: "Active", hint: "Shows you're partway through" },
+  { key: "not_started" as const, label: "Not started yet", hint: "On your list, zero episodes logged" },
+  { key: "caught_up" as const, label: "Caught up", hint: "Every aired episode watched" },
+];
 
 function WatchlistPage() {
   const { user } = useAuth();
@@ -83,7 +70,7 @@ function WatchlistPage() {
   const q = useQuery({
     enabled: !!user?.id,
     queryKey: ["watchlist", user?.id],
-    queryFn: () => fetchAllWatchlistItems(user!.id),
+    queryFn: () => fetchWatchlistOverview(),
   });
 
   const remove = useMutation({
@@ -116,12 +103,21 @@ function WatchlistPage() {
   });
 
   const items = q.data ?? [];
-  const counts = useMemo(() => {
-    const c = new Map<WatchlistStatus, number>();
-    for (const it of items) c.set(it.status, (c.get(it.status) ?? 0) + 1);
-    return c;
-  }, [items]);
   const filtered = filter ? items.filter((it) => it.status === filter) : items;
+
+  const bySegment = useMemo(() => {
+    const map = { 
+      active: [] as WatchlistOverviewItem[], 
+      not_started: [] as WatchlistOverviewItem[], 
+      caught_up: [] as WatchlistOverviewItem[] 
+    };
+    for (const it of filtered) {
+      if (it.segment && map[it.segment]) {
+        map[it.segment].push(it);
+      }
+    }
+    return map;
+  }, [filtered]);
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
@@ -137,14 +133,18 @@ function WatchlistPage() {
           label={`All · ${items.length}`}
           onClick={() => setFilter(null)}
         />
-        {STATUS_ORDER.filter((s) => (counts.get(s) ?? 0) > 0).map((s) => (
-          <FilterChip
-            key={s}
-            active={filter === s}
-            label={`${WATCHLIST_STATUS_LABEL[s]} · ${counts.get(s)}`}
-            onClick={() => setFilter(filter === s ? null : s)}
-          />
-        ))}
+        {STATUS_ORDER.map((s) => {
+          const count = items.filter((it) => it.status === s).length;
+          if (count === 0) return null;
+          return (
+            <FilterChip
+              key={s}
+              active={filter === s}
+              label={`${WATCHLIST_STATUS_LABEL[s]} · ${count}`}
+              onClick={() => setFilter(filter === s ? null : s)}
+            />
+          );
+        })}
       </div>
 
       {q.isLoading ? (
@@ -167,71 +167,125 @@ function WatchlistPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {filtered.map((it, i) => {
-            const s = Array.isArray(it.shows) ? it.shows[0] : it.shows;
-            if (!s) return null;
+        <>
+          {SEGMENTS.map(({ key, label, hint }) => {
+            const group = bySegment[key];
+            if (!group || group.length === 0) return null;
+            
             return (
-              <motion.div
-                key={it.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: Math.min(i * 0.03, 0.3) }}
-                className="group relative overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-primary/40"
-              >
-                <Link to="/shows/$slug" params={{ slug: showSlug(s) }}>
-                  <PosterImage
-                    path={s.poster_path}
-                    alt={s.name}
-                    className="aspect-[2/3] w-full"
-                  />
-                </Link>
-                <div className="p-3">
-                  <div className="truncate text-sm font-medium">{s.name}</div>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <select
-                      value={it.status}
-                      onChange={(e) =>
-                        setStatus.mutate({
-                          id: it.id,
-                          status: e.target.value as WatchlistStatus,
-                        })
-                      }
-                      className="max-w-full cursor-pointer rounded-md border border-border bg-background/60 px-1.5 py-0.5 text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus:border-primary/40"
-                      aria-label={`Status for ${s.name}`}
-                    >
-                      {STATUS_ORDER.map((st) => (
-                        <option key={st} value={st}>
-                          {WATCHLIST_STATUS_LABEL[st]}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {new Date(it.added_at).toLocaleDateString()}
-                    </span>
-                  </div>
+              <section key={key} className="mb-10">
+                <div className="mb-4 flex items-baseline gap-3">
+                  <h2 className="text-lg font-semibold tracking-tight">{label}</h2>
+                  <span className="text-xs text-muted-foreground">{group.length} · {hint}</span>
                 </div>
-                <div className="absolute inset-x-3 bottom-16 flex gap-2 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Button size="sm" className="flex-1" asChild>
-                    <Link to="/shows/$slug" params={{ slug: showSlug(s) }}>
-                      <Play className="mr-1 h-3 w-3" /> Start
-                    </Link>
-                  </Button>
+                <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                  {group.map((it, i) => (
+                    <WatchlistCard
+                      key={it.item_id}
+                      item={it}
+                      index={i}
+                      onRemove={remove.mutate}
+                      onStatusChange={(status) => setStatus.mutate({ id: it.item_id, status })}
+                    />
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => remove.mutate(it.id)}
-                  className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 backdrop-blur transition-all hover:bg-destructive hover:text-destructive-foreground group-hover:opacity-100"
-                  aria-label="Remove"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </motion.div>
+              </section>
             );
           })}
-        </div>
+        </>
       )}
     </div>
+  );
+}
+
+function WatchlistCard({ 
+  item, 
+  index,
+  onRemove,
+  onStatusChange
+}: { 
+  item: WatchlistOverviewItem;
+  index: number;
+  onRemove: (id: number) => void;
+  onStatusChange: (status: WatchlistStatus) => void;
+}) {
+  const progress = item.aired_count > 0 
+    ? Math.round((item.watched_count / item.aired_count) * 100) 
+    : 0;
+
+  return (
+    <motion.div
+      key={item.item_id}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.3) }}
+      className="group relative overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-primary/40"
+    >
+      <Link to="/shows/$slug" params={{ slug: showSlug({ 
+        id: item.show_id, 
+        name: item.show_name,
+        poster_path: item.poster_path,
+        type: "tv"
+      } as Show) }}>
+        <PosterImage
+          path={item.poster_path}
+          alt={item.show_name}
+          className="aspect-[2/3] w-full"
+        />
+      </Link>
+      <div className="p-3">
+        <div className="truncate text-sm font-medium">{item.show_name}</div>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <select
+            value={item.status}
+            onChange={(e) => onStatusChange(e.target.value as WatchlistStatus)}
+            className="max-w-full cursor-pointer rounded-md border border-border bg-background/60 px-1.5 py-0.5 text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus:border-primary/40"
+            aria-label={`Status for ${item.show_name}`}
+          >
+            {STATUS_ORDER.map((st) => (
+              <option key={st} value={st}>
+                {WATCHLIST_STATUS_LABEL[st]}
+              </option>
+            ))}
+          </select>
+          <span className="shrink-0 text-[11px] text-muted-foreground">
+            {new Date(item.added_at).toLocaleDateString()}
+          </span>
+        </div>
+        <div className="mt-1.5 text-[11px] text-muted-foreground">
+          {item.watched_count}/{item.aired_count} watched
+          {item.aired_count > 0 && (
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
+              <div 
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{ width: `${Math.min(progress, 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="absolute inset-x-3 bottom-16 flex gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+        <Button size="sm" className="flex-1" asChild>
+          <Link to="/shows/$slug" params={{ slug: showSlug({ 
+            id: item.show_id, 
+            name: item.show_name,
+            poster_path: item.poster_path,
+            type: "tv"
+          } as Show) }}>
+            <Play className="mr-1 h-3 w-3" /> 
+            {item.segment === "active" ? "Continue" : "Start"}
+          </Link>
+        </Button>
+      </div>
+      <button
+        type="button"
+        onClick={() => onRemove(item.item_id)}
+        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 backdrop-blur transition-all hover:bg-destructive hover:text-destructive-foreground group-hover:opacity-100"
+        aria-label="Remove"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </motion.div>
   );
 }
 

@@ -11,6 +11,8 @@ import {
   Sparkles,
   Trash2,
   Vote,
+  Loader2,
+  Undo2,
 } from "lucide-react";
 import { supabase, backdropUrl } from "@/lib/supabase";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -115,6 +117,24 @@ function ShowDetail() {
     },
   });
 
+  const watchlistEntryQ = useQuery({
+    enabled: !!user?.id,
+    queryKey: ["watchlist-entry", id, user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("watchlist_items")
+        .select("id, status")
+        .eq("user_id", user!.id)
+        .eq("show_id", id)
+        .maybeSingle();
+      if (error) throw error;
+      return data as { id: number; status: string } | null;
+    },
+  });
+
+  const isWatching = watchlistEntryQ.data?.status === "watching";
+  const isPlanned = watchlistEntryQ.data?.status === "plan_to_watch";
+
   const toggleEp = useMutation({
     mutationFn: async (ep: Episode) => {
       if (!user) throw new Error("Not signed in");
@@ -147,21 +167,38 @@ function ShowDetail() {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  /** Upserts respect the unique (user_id, show_id) key — no dup errors. */
-  const setWatchlist = useMutation({
+  const toggleWatchlist = useMutation({
     mutationFn: async (status: "watching" | "plan_to_watch") => {
       if (!user) throw new Error("Not signed in");
+      const current = watchlistEntryQ.data;
+      if (current?.status === status) {
+        // Second click on the active state = undo (remove from watchlist).
+        const { error } = await supabase
+          .from("watchlist_items")
+          .delete()
+          .eq("id", current.id);
+        if (error) throw error;
+        return { action: "removed" as const, status };
+      }
       const { error } = await supabase.from("watchlist_items").upsert(
         { user_id: user.id, show_id: id, status },
         { onConflict: "user_id,show_id" },
       );
       if (error) throw error;
-      return status;
+      return { action: "set" as const, status };
     },
-    onSuccess: (status) => {
-      toast.success(status === "watching" ? "Marked as watching" : "Added to watchlist");
+    onSuccess: ({ action, status }) => {
+      toast.success(
+        action === "removed"
+          ? "Removed from your list"
+          : status === "watching"
+          ? "Marked as watching"
+          : "Added to watchlist",
+      );
+      qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
       qc.invalidateQueries({ queryKey: ["watchlist"] });
       qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -298,19 +335,34 @@ function ShowDetail() {
 
             <div className="mt-6 flex flex-wrap gap-2">
               <Button
-                onClick={() => setWatchlist.mutate("watching")}
-                disabled={setWatchlist.isPending}
+                onClick={() => toggleWatchlist.mutate("watching")}
+                disabled={toggleWatchlist.isPending}
+                variant={isWatching ? "outline" : "default"}
+                className={
+                  isWatching
+                    ? "border-green-500/50 bg-green-500/10 text-green-400 hover:bg-green-500/20 hover:text-green-300"
+                    : undefined
+                }
               >
-                <Play className="mr-1.5 h-4 w-4" />
-                Mark as watching
+                {isWatching ? (
+                  <Check className="mr-1.5 h-4 w-4" />
+                ) : (
+                  <Play className="mr-1.5 h-4 w-4" />
+                )}
+                {isWatching ? "Watching" : "Mark as watching"}
               </Button>
               <Button
                 variant="outline"
-                onClick={() => setWatchlist.mutate("plan_to_watch")}
-                disabled={setWatchlist.isPending}
+                onClick={() => toggleWatchlist.mutate("plan_to_watch")}
+                disabled={toggleWatchlist.isPending}
+                className={
+                  isPlanned
+                    ? "border-primary/50 bg-primary/10 text-primary"
+                    : undefined
+                }
               >
-                <Bookmark className="mr-1.5 h-4 w-4" />
-                Watchlist
+                <Bookmark className={`mr-1.5 h-4 w-4 ${isPlanned ? "fill-current" : ""}`} />
+                {isPlanned ? "On watchlist" : "Watchlist"}
               </Button>
             </div>
           </div>
@@ -388,34 +440,92 @@ function SeasonAccordion({
   onToggle: (ep: Episode) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  const qc = useQueryClient();
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const airedEpisodes = episodes.filter((e) => !e.air_date || e.air_date <= todayStr);
   const watchedInSeason = episodes.filter((e) => watched.has(Number(e.id))).length;
+  const allAiredWatched =
+    airedEpisodes.length > 0 &&
+    airedEpisodes.every((e) => watched.has(Number(e.id)));
   const pct = episodes.length ? (watchedInSeason / episodes.length) * 100 : 0;
+
+  const bulkToggle = useMutation({
+    mutationFn: async () => {
+      if (!user) throw new Error("Not signed in");
+      const rpc = allAiredWatched ? "unmark_season_watched" : "mark_season_watched";
+      const { data, error } = await supabase.rpc(rpc, { p_season_id: season.id });
+      if (error) throw error;
+      return { count: data as number, wasUndo: allAiredWatched };
+    },
+    onSuccess: ({ count, wasUndo }) => {
+      toast.success(
+        wasUndo
+          ? `Removed ${count} episodes from history`
+          : count === 0
+          ? "Season already fully watched"
+          : `Logged ${count} episodes`,
+      );
+      qc.invalidateQueries({ queryKey: ["watched"] });
+      qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["history"] });
+      qc.invalidateQueries({ queryKey: ["calendar"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-[color:var(--surface-elevated)]"
-      >
-        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary font-semibold">
-          {season.season_number}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">
-            {season.name ?? `Season ${season.season_number}`}
+      {/* Header row: expand toggle (flex-1 button) + separate bulk button.
+          Two sibling buttons — never nested — so both stay accessible. */}
+      <div className="flex items-center gap-2 p-4">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-4 text-left"
+        >
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 font-semibold text-primary">
+            {season.season_number}
           </div>
-          <div className="text-xs text-muted-foreground">
-            {watchedInSeason} / {episodes.length} watched
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">
+              {season.name ?? `Season ${season.season_number}`}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {watchedInSeason} / {episodes.length} watched
+            </div>
+            <Progress value={pct} className="mt-2 h-1" />
           </div>
-          <Progress value={pct} className="mt-2 h-1" />
-        </div>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        />
-      </button>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {airedEpisodes.length > 0 && (
+          <Button
+            variant={allAiredWatched ? "ghost" : "outline"}
+            size="sm"
+            className="shrink-0"
+            disabled={bulkToggle.isPending}
+            onClick={() => bulkToggle.mutate()}
+          >
+            {bulkToggle.isPending ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : allAiredWatched ? (
+              <Undo2 className="mr-1.5 h-3.5 w-3.5" />
+            ) : (
+              <Check className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            {allAiredWatched
+              ? "Undo season"
+              : `Mark ${airedEpisodes.filter((e) => !watched.has(Number(e.id))).length} watched`}
+          </Button>
+        )}
+      </div>
       {open && (
         <motion.ul
           initial={{ height: 0, opacity: 0 }}

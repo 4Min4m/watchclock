@@ -167,3 +167,18 @@ export interface ImportJob {
   rows_failed: number;
   error_message: string | null;
 }
+
+
+/** Row of `get_watchlist_overview` — watchlist item with progress + segment. */
+export interface WatchlistOverviewItem {
+  item_id: number;
+  added_at: string;
+  status: WatchlistStatus;
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  watched_count: number;
+  aired_count: number;
+  segment: "active" | "not_started" | "caught_up";
+  total_items: number;
+}

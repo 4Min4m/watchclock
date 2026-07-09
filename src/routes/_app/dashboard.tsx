@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Check, Loader2, Play, Sparkles, Upload, Tv } from "lucide-react";
+import { useState } from "react"; // ✅ Added useState import
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -42,12 +43,16 @@ function useProfile(userId?: string) {
   });
 }
 
+const UP_NEXT_COLLAPSED = 6;
+
 function useUpNext(userId?: string) {
   return useQuery({
     enabled: !!userId,
     queryKey: ["up-next", userId],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_up_next", { p_limit: 6 });
+      // Fetch the full set once (RPC caps at 50); the collapse/expand is
+      // purely client-side, so "Show all" is instant — no second request.
+      const { data, error } = await supabase.rpc("get_up_next", { p_limit: 50 });
       if (error) throw error;
       return (data ?? []) as UpNextRow[];
     },
@@ -105,6 +110,11 @@ function Dashboard() {
   const profile = useProfile(user?.id);
   const upNext = useUpNext(user?.id);
   const library = useLibrary(user?.id);
+  
+  // ✅ Added state for up next expansion
+  const [upNextExpanded, setUpNextExpanded] = useState(false);
+  const upNextAll = upNext.data ?? [];
+  const upNextVisible = upNextExpanded ? upNextAll : upNextAll.slice(0, UP_NEXT_COLLAPSED);
 
   const displayName =
     profile.data?.display_name?.trim() ||
@@ -158,11 +168,28 @@ function Dashboard() {
             ))}
           </div>
         ) : upNext.data && upNext.data.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {upNext.data.map((item, i) => (
-              <UpNextCard key={item.episode_id} item={item} index={i} />
-            ))}
-          </div>
+          <>
+            {/* ✅ Changed to use upNextVisible instead of upNext.data */}
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {upNextVisible.map((item, i) => (
+                <UpNextCard key={item.episode_id} item={item} index={i} />
+              ))}
+            </div>
+            {/* ✅ Added the toggle button */}
+            {upNextAll.length > UP_NEXT_COLLAPSED && (
+              <div className="mt-4 flex justify-center">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setUpNextExpanded((v) => !v)}
+                >
+                  {upNextExpanded
+                    ? "Show less"
+                    : `Show all ${upNextAll.length} shows`}
+                </Button>
+              </div>
+            )}
+          </>
         ) : (
           <EmptyState />
         )}
