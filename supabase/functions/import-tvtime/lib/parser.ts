@@ -131,6 +131,8 @@ async function parseCsvEntry(
   }
 }
 
+const MAX_REWATCHES_EXPANDED = 10;
+
 function extractWatch(
   row: Record<string, unknown>,
   r: ColumnResolver,
@@ -138,6 +140,10 @@ function extractWatch(
   lineNumber: number,
   out: ParsedExport,
 ): void {
+  // 2026 layout ships one row per KNOWN episode of every followed show, with
+  // an is_watched flag. Unwatched rows are catalog data, not history — skip
+  // them silently (they are not errors).
+  if (r.has('isWatched') && !r.bool(row, 'isWatched')) return;
   const watchedAt = parseTimestampUtc(r.raw(row, 'watchedAt'));
   if (!watchedAt) throw new Error('Missing or unparseable watch timestamp');
 
@@ -168,6 +174,19 @@ function extractWatch(
   }
 
   out.watches.push(record);
+
+  // Rewatches: the 2026 layout collapses them into a rewatch_count column.
+  // Expand into extra watch events with DETERMINISTIC timestamps (+n seconds)
+  // so re-importing the same zip stays idempotent under the
+  // (user_id, episode_id, watched_at) unique key. Capped defensively.
+  const rewatches = Math.min(
+    r.int(row, 'rewatchCount') ?? 0,
+    MAX_REWATCHES_EXPANDED,
+  );
+  for (let n = 1; n <= rewatches; n++) {
+    const t = new Date(new Date(watchedAt).getTime() + n * 1000);
+    out.watches.push({ ...record, watchedAt: t.toISOString() });
+  }
 }
 
 function extractFollow(

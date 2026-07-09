@@ -14,6 +14,8 @@ export type SemanticField =
   | 'seasonNumber'
   | 'episodeNumber'
   | 'watchedAt'
+  | 'isWatched'
+  | 'rewatchCount'
   | 'followedAt'
   | 'archived'
   | 'rating'
@@ -21,12 +23,14 @@ export type SemanticField =
   | 'entityType';
 
 const COLUMN_ALIASES: Record<SemanticField, string[]> = {
-  showTvdbId: ['tv_show_id', 'series_id', 'show_id', 'tvdb_show_id'],
+  showTvdbId: ['tv_show_id', 'series_id', 'show_id', 'tvdb_show_id', 'series_tvdb_id'],
   showName: ['tv_show_name', 'series_name', 'show_name', 'show_title', 'title'],
   episodeTvdbId: ['episode_id', 'tvdb_episode_id', 'entity_id'],
   seasonNumber: ['episode_season_number', 'season_number', 'season', 's_number'],
-  episodeNumber: ['episode_number', 'episode_num', 'number', 'e_number'],
+  episodeNumber: ['episode_number', 'episode_num', 'number', 'e_number', 'episode'],
   watchedAt: ['watched_at', 'created_at', 'date_watched', 'watch_date', 'updated_at'],
+  isWatched: ['is_watched', 'watched'],
+  rewatchCount: ['rewatch_count', 'rewatches'],
   followedAt: ['created_at', 'followed_at', 'added_at'],
   archived: ['archived', 'is_archived'],
   rating: ['rating', 'user_rating', 'score', 'stars'],
@@ -60,6 +64,18 @@ export class ColumnResolver {
           break;
         }
       }
+    }
+
+    // 2026 export layout: `series_tvdb_id` is the show id and a bare
+    // `tvdb_id` column is the EPISODE's tvdb id. Only apply this mapping
+    // when both are present — in older layouts a bare `tvdb_id` means the
+    // show, and mapping it to episodeTvdbId there would corrupt watch rows.
+    if (
+      !this.map.has('episodeTvdbId') &&
+      normalizedToOriginal.has('series_tvdb_id') &&
+      normalizedToOriginal.has('tvdb_id')
+    ) {
+      this.map.set('episodeTvdbId', normalizedToOriginal.get('tvdb_id')!);
     }
   }
 
@@ -99,7 +115,7 @@ export class ColumnResolver {
 export type FileKind = 'watch_history' | 'followed_shows' | 'ratings' | 'unknown';
 
 const FILENAME_PATTERNS: Array<{ kind: FileKind; pattern: RegExp }> = [
-  { kind: 'watch_history', pattern: /(seen_episode|tracking[-_]prod[-_]records|watch(ed)?[-_]?histor)/i },
+  { kind: 'watch_history', pattern: /(seen_episode|tracking[-_]prod[-_]records|watch(ed)?[-_]?histor|series[-_]episodes)/i },
   { kind: 'followed_shows', pattern: /(followed[-_]tv[-_]show|watch[-_]?list|following)/i },
   { kind: 'ratings', pattern: /(^|\/)ratings?\b|user[-_]tv[-_]show[-_]data/i },
 ];
