@@ -12,18 +12,23 @@ import {
   Clapperboard,
   Menu,
   X,
+  User,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
+import { resolveAvatar } from "@/lib/avatars";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/lib/supabase";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays },  // ← NEW
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/shows", label: "Shows", icon: Tv },
   { to: "/history", label: "History", icon: History },
   { to: "/watchlist", label: "Watchlist", icon: Bookmark },
   { to: "/import", label: "Import", icon: Upload },
+  { to: "/profile", label: "Profile", icon: User },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -90,6 +95,21 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { user, signOut } = useAuth();
 
+  const profile = useQuery({
+    enabled: !!user?.id,
+    queryKey: ["profile", user?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("display_name, avatar_url")
+        .eq("id", user!.id)
+        .maybeSingle();
+      return data as { display_name: string | null; avatar_url: string | null } | null;
+    },
+  });
+
+  const avatarSrc = resolveAvatar(profile.data?.avatar_url);
+
   const initials = (user?.email ?? "?")
     .split("@")[0]
     .slice(0, 2)
@@ -146,12 +166,20 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className="mt-4 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-3">
         <div className="flex items-center gap-3">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-primary/60 text-xs font-bold text-primary-foreground">
-            {initials}
-          </div>
+          {avatarSrc ? (
+            <img
+              src={avatarSrc}
+              alt=""
+              className="h-9 w-9 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-primary/60 text-xs font-bold text-primary-foreground">
+              {initials}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">
-              {user?.email?.split("@")[0] ?? "You"}
+              {profile.data?.display_name ?? user?.email?.split("@")[0] ?? "You"}
             </div>
             <div className="truncate text-xs text-muted-foreground">
               {user?.email ?? ""}
