@@ -117,6 +117,11 @@ function ShowDetail() {
     },
   });
 
+  // Stabilize watchedSet to prevent unnecessary re-renders
+  const watchedSet = useMemo(() => {
+    return watchedQ.data ?? new Set<number>();
+  }, [watchedQ.data]);
+
   const watchlistEntryQ = useQuery({
     enabled: !!user?.id,
     queryKey: ["watchlist-entry", id, user?.id],
@@ -138,7 +143,7 @@ function ShowDetail() {
   const toggleEp = useMutation({
     mutationFn: async (ep: Episode) => {
       if (!user) throw new Error("Not signed in");
-      const isWatched = watchedQ.data?.has(Number(ep.id));
+      const isWatched = watchedSet.has(Number(ep.id));
       if (isWatched) {
         // Removes all watch events for this episode (incl. rewatches) —
         // that's what an explicit "unwatch" toggle means.
@@ -164,7 +169,7 @@ function ShowDetail() {
       qc.invalidateQueries({ queryKey: ["library"] });
       qc.invalidateQueries({ queryKey: ["history"] });
       qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
-      qc.invalidateQueries({ queryKey: ["watchlist"] });   
+      qc.invalidateQueries({ queryKey: ["watchlist"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -216,7 +221,6 @@ function ShowDetail() {
     return map;
   }, [episodesQ.data]);
 
-  const watchedSet = watchedQ.data ?? new Set<number>();
   const totalEps = episodesQ.data?.length ?? 0;
   const watchedEps = (episodesQ.data ?? []).filter((e) => watchedSet.has(Number(e.id))).length;
   const overallPct = totalEps ? Math.round((watchedEps / totalEps) * 100) : 0;
@@ -231,6 +235,7 @@ function ShowDetail() {
     );
     return eps.find((e) => !watchedSet.has(Number(e.id))) ?? eps[eps.length - 1] ?? null;
   }, [episodesQ.data, watchedSet]);
+  
   const [focusEpisodeId, setFocusEpisodeId] = useState<number | null>(null);
   useEffect(() => {
     if (focusEpisodeId === null && focusDefault) setFocusEpisodeId(Number(focusDefault.id));
@@ -388,6 +393,7 @@ function ShowDetail() {
                 episodes={episodesBySeason.get(season.season_number) ?? []}
                 watched={watchedSet}
                 onToggle={(ep) => toggleEp.mutate(ep)}
+                showId={id}
               />
             ))}
           </div>
@@ -435,11 +441,13 @@ function SeasonAccordion({
   episodes,
   watched,
   onToggle,
+  showId,
 }: {
   season: Season;
   episodes: Episode[];
   watched: Set<number>;
   onToggle: (ep: Episode) => void;
+  showId: number;
 }) {
   const [open, setOpen] = useState(false);
   const { user } = useAuth();
@@ -474,8 +482,8 @@ function SeasonAccordion({
       qc.invalidateQueries({ queryKey: ["library"] });
       qc.invalidateQueries({ queryKey: ["history"] });
       qc.invalidateQueries({ queryKey: ["calendar"] });
-      qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
-      qc.invalidateQueries({ queryKey: ["watchlist"] }); 
+      qc.invalidateQueries({ queryKey: ["watchlist-entry", showId] });
+      qc.invalidateQueries({ queryKey: ["watchlist"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
