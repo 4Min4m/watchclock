@@ -194,3 +194,18 @@ export interface PersonalRecommendation {
   reason: string;
   confidence_score: number;
 }
+
+export interface UserStats {
+  total_episodes: number;
+  total_minutes: number;
+  completed_shows_count: number;
+  followers_count: number;
+  following_count: number;
+}
+
+export interface FavoriteShow {
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  fav_position: number;
+}

@@ -13,6 +13,7 @@ import {
   Vote,
   Loader2,
   Undo2,
+  Star,
 } from "lucide-react";
 import { supabase, backdropUrl } from "@/lib/supabase";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -140,6 +141,22 @@ function ShowDetail() {
   const isWatching = watchlistEntryQ.data?.status === "watching";
   const isPlanned = watchlistEntryQ.data?.status === "plan_to_watch";
 
+  // Favorite query
+  const favQ = useQuery({
+    enabled: !!user?.id && isTv,
+    queryKey: ["is-favorite", id, user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("favorites")
+        .select("show_id")
+        .eq("user_id", user!.id)
+        .eq("show_id", id)
+        .maybeSingle();
+      if (error) throw error;
+      return !!data;
+    },
+  });
+
   const toggleEp = useMutation({
     mutationFn: async (ep: Episode) => {
       if (!user) throw new Error("Not signed in");
@@ -210,6 +227,41 @@ function ShowDetail() {
     onError: (e) => toast.error((e as Error).message),
   });
 
+  const toggleFavorite = useMutation({
+    mutationFn: async () => {
+      if (!user) throw new Error("Not signed in");
+      if (favQ.data) {
+        const { error } = await supabase
+          .from("favorites")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("show_id", id);
+        if (error) throw error;
+      } else {
+        // find the next free position 1..5
+        const { data: existing } = await supabase
+          .from("favorites")
+          .select("position")
+          .eq("user_id", user.id)
+          .order("position");
+        const used = new Set((existing ?? []).map((r: { position: number }) => r.position));
+        let pos = 1;
+        while (used.has(pos) && pos <= 5) pos++;
+        if (pos > 5) throw new Error("You can only pin 5 favorites — remove one first");
+        const { error } = await supabase
+          .from("favorites")
+          .insert({ user_id: user.id, show_id: id, position: pos });
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      toast.success(favQ.data ? "Removed from favorites" : "Pinned to favorites");
+      qc.invalidateQueries({ queryKey: ["is-favorite", id] });
+      qc.invalidateQueries({ queryKey: ["favorites"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   const show = showQ.data;
   const seasonsList = seasonsQ.data ?? [];
   const episodesBySeason = useMemo(() => {
@@ -235,7 +287,7 @@ function ShowDetail() {
     );
     return eps.find((e) => !watchedSet.has(Number(e.id))) ?? eps[eps.length - 1] ?? null;
   }, [episodesQ.data, watchedSet]);
-  
+
   const [focusEpisodeId, setFocusEpisodeId] = useState<number | null>(null);
   useEffect(() => {
     if (focusEpisodeId === null && focusDefault) setFocusEpisodeId(Number(focusDefault.id));
@@ -370,6 +422,15 @@ function ShowDetail() {
               >
                 <Bookmark className={`mr-1.5 h-4 w-4 ${isPlanned ? "fill-current" : ""}`} />
                 {isPlanned ? "On watchlist" : "Watchlist"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => toggleFavorite.mutate()}
+                disabled={toggleFavorite.isPending}
+                className={favQ.data ? "border-primary/50 bg-primary/10 text-primary" : undefined}
+              >
+                <Star className={`mr-1.5 h-4 w-4 ${favQ.data ? "fill-current" : ""}`} />
+                {favQ.data ? "Favorited" : "Favorite"}
               </Button>
             </div>
           </div>
