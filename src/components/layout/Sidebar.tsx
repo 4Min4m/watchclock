@@ -1,18 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
-  LayoutDashboard,
-  CalendarDays,
-  Tv,
-  History,
-  Bookmark,
-  Upload,
-  Settings,
-  LogOut,
-  Clapperboard,
-  Menu,
-  X,
-  User,
+  LayoutDashboard, CalendarDays, Tv, History, Bookmark,
+  Upload, Settings, LogOut, Clapperboard, Menu, X, User,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
@@ -20,16 +10,17 @@ import { Button } from "@/components/ui/button";
 import { resolveAvatar } from "@/lib/avatars";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { UniversalSearch } from "@/components/layout/UniversalSearch";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays },
-  { to: "/shows", label: "Shows", icon: Tv },
-  { to: "/history", label: "History", icon: History },
+  { to: "/calendar",  label: "Calendar",  icon: CalendarDays },
+  { to: "/shows",     label: "Shows",     icon: Tv },
+  { to: "/history",   label: "History",   icon: History },
   { to: "/watchlist", label: "Watchlist", icon: Bookmark },
-  { to: "/import", label: "Import", icon: Upload },
-  { to: "/profile", label: "Profile", icon: User },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/profile",   label: "Profile",   icon: User },
+  { to: "/import",    label: "Import",    icon: Upload },
+  { to: "/settings",  label: "Settings",  icon: Settings },
 ] as const;
 
 export function Sidebar() {
@@ -117,6 +108,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col p-4">
+      {/* Logo block */}
       <div className="mb-8 flex items-center gap-3 px-2 pt-2">
         <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground amber-glow">
           <Clapperboard className="h-5 w-5" />
@@ -129,6 +121,11 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             Cinematic tracker
           </div>
         </div>
+      </div>
+
+      {/* Global search — also opens anywhere with ⌘K / Ctrl+K */}
+      <div className="mb-4 px-1">
+        <UniversalSearch />
       </div>
 
       <nav className="flex-1 space-y-1">

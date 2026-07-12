@@ -429,7 +429,11 @@ function ShowDetail() {
                 disabled={toggleFavorite.isPending}
                 className={favQ.data ? "border-primary/50 bg-primary/10 text-primary" : undefined}
               >
-                <Star className={`mr-1.5 h-4 w-4 ${favQ.data ? "fill-current" : ""}`} />
+                {toggleFavorite.isPending ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <Star className={`mr-1.5 h-4 w-4 ${favQ.data ? "fill-current" : ""}`} />
+                )}
                 {favQ.data ? "Favorited" : "Favorite"}
               </Button>
             </div>
@@ -443,9 +447,20 @@ function ShowDetail() {
           </h2>
           <div className="space-y-3">
             {seasonsList.length === 0 && (
-              <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                No seasons on file yet.
-              </div>
+              show?.needs_enrichment ? (
+                <div className="rounded-2xl border border-primary/30 bg-primary/5 p-8 text-center">
+                  <Loader2 className="mx-auto mb-3 h-5 w-5 animate-spin text-primary" />
+                  <div className="text-sm font-medium">Fetching details…</div>
+                  <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+                    We're pulling seasons and episodes from TMDB. This usually takes under a
+                    minute — refresh shortly.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+                  No seasons on file yet.
+                </div>
+              )
             )}
             {seasonsList.map((season) => (
               <SeasonAccordion

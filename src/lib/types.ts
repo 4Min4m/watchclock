@@ -14,6 +14,7 @@ export interface Show {
   genres?: string[] | null;
   network?: string | null;
   type?: "tv" | "movie" | null;
+  needs_enrichment?: boolean;
 }
 
 export interface Season {
@@ -203,9 +204,18 @@ export interface UserStats {
   following_count: number;
 }
 
+
 export interface FavoriteShow {
   show_id: number;
   show_name: string;
   poster_path: string | null;
   fav_position: number;
+}
+
+export interface ProfileRow {
+  id: string;
+  username: string | null;
+  display_name: string | null;
+  bio: string | null;
+  avatar_url: string | null;
 }
