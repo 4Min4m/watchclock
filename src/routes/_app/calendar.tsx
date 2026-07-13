@@ -25,6 +25,19 @@ export const Route = createFileRoute("/_app/calendar")({
 });
 
 /**
+ * `episodes.air_date` is a bare calendar date ("2026-07-12") with no time or
+ * zone. `new Date("2026-07-12")` parses it as UTC MIDNIGHT, which renders as
+ * the PREVIOUS day for anyone west of UTC and can bucket incorrectly for
+ * anyone east of it. Constructing from parts keeps it in the user's LOCAL
+ * calendar space, so the date the user sees always matches the date TMDB
+ * published — which is what a schedule should show.
+ */
+function parseLocalDate(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, m - 1, d); // local midnight, not UTC
+}
+
+/**
  * Monday-start weekly calendar. Data flows:
  *   1. week state is a Date pinned to the Monday of the current week.
  *   2. Query key includes weekStart.toISOString().slice(0, 10) so React Query
@@ -73,11 +86,13 @@ function CalendarPage() {
     });
   };
 
-  // Group episodes by day for the grid.
+  // Group episodes by day using local date parsing.
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarEpisode[]>();
     for (const ep of q.data ?? []) {
-      const key = ep.air_date;
+      // Group by the LOCAL calendar day of the air date.
+      const local = parseLocalDate(ep.air_date);
+      const key = format(local, "yyyy-MM-dd"); // date-fns formats in local time
       const bucket = map.get(key) ?? [];
       bucket.push(ep);
       map.set(key, bucket);
