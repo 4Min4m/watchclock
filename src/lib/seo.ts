@@ -2,7 +2,7 @@ const SITE_NAME = "WatchClock";
 const DEFAULT_DESCRIPTION =
   "Track every episode, never miss a premiere. WatchClock is the cinematic TV tracker built for people migrating from TV Time.";
 // Update this once you know your Vercel URL (e.g. https://watchclock.vercel.app)
-const SITE_URL = "https://watchclock.vercel.app";
+const SITE_URL = "https://watchclockapp.vercel.app";
 
 interface SeoInput {
   title?: string;
