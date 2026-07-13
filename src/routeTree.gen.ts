@@ -24,6 +24,7 @@ import { Route as AppHistoryRouteImport } from './routes/_app/history'
 import { Route as AppFeedRouteImport } from './routes/_app/feed'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
+import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppShowsIndexRouteImport } from './routes/_app/shows.index'
 import { Route as AppShowsSlugRouteImport } from './routes/_app/shows.$slug'
 
@@ -101,6 +102,11 @@ const AppCalendarRoute = AppCalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppShowsIndexRoute = AppShowsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
+  '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
   '/feed': typeof AppFeedRoute
@@ -135,6 +142,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
+  '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
   '/feed': typeof AppFeedRoute
@@ -154,6 +162,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
+  '/_app/admin': typeof AppAdminRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/feed': typeof AppFeedRoute
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/discover'
     | '/login'
+    | '/admin'
     | '/calendar'
     | '/dashboard'
     | '/feed'
@@ -192,6 +202,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/discover'
     | '/login'
+    | '/admin'
     | '/calendar'
     | '/dashboard'
     | '/feed'
@@ -210,6 +221,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/discover'
     | '/login'
+    | '/_app/admin'
     | '/_app/calendar'
     | '/_app/dashboard'
     | '/_app/feed'
@@ -340,6 +352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCalendarRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/admin': {
+      id: '/_app/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/shows/': {
       id: '/_app/shows/'
       path: '/'
@@ -372,6 +391,7 @@ const AppShowsRouteWithChildren = AppShowsRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppAdminRoute: typeof AppAdminRoute
   AppCalendarRoute: typeof AppCalendarRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppFeedRoute: typeof AppFeedRoute
@@ -384,6 +404,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAdminRoute: AppAdminRoute,
   AppCalendarRoute: AppCalendarRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppFeedRoute: AppFeedRoute,
