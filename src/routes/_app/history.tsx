@@ -9,9 +9,13 @@ import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
 import { format, formatDistanceToNow, isSameDay, parseISO } from "date-fns";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/history")({
   ssr: false,
+  head: () => ({ 
+    meta: seo({ title: "History", noindex: true }) 
+  }),
   component: HistoryPage,
 });
 

@@ -19,6 +19,7 @@ import { AVATAR_PRESETS, presetDataUri, resolveAvatar } from "@/lib/avatars";
 import { showSlug } from "@/lib/types";
 import type { UserStats, FavoriteShow, ProfileRow } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 /** /profile           -> your own profile
  *  /profile?username=x -> that person's public profile */
@@ -27,6 +28,14 @@ const searchSchema = z.object({ username: z.string().optional() });
 export const Route = createFileRoute("/_app/profile")({
   ssr: false,
   validateSearch: searchSchema,
+  head: ({ search }) => ({
+    meta: seo({
+      title: search.username ? `@${search.username}` : "Your profile",
+      description: search.username
+        ? `See what @${search.username} is watching on WatchClock.`
+        : "Your watch stats, favorites, and activity.",
+    }),
+  }),
   component: ProfilePage,
 });
 

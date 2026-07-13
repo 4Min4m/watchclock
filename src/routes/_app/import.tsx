@@ -10,9 +10,13 @@ import { Button } from "@/components/ui/button";
 import { supabase, functionUrl, SUPABASE_ANON_KEY } from "@/lib/supabase";
 import type { ImportJob } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/import")({
   ssr: false,
+  head: () => ({ 
+    meta: seo({ title: "Import Data", noindex: true }) 
+  }),
   component: ImportPage,
 });
 

@@ -39,9 +39,25 @@ import {
   COMMENTS_PAGE_SIZE,
 } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/shows/$slug")({
   ssr: false,
+  // `params` is available in head; we derive the name from the slug because
+  // the show data isn't loaded yet at head-evaluation time.
+  head: ({ params }) => {
+    const name = params.slug
+      .split("-")
+      .slice(1)                       // drop the leading id
+      .join(" ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    return {
+      meta: seo({
+        title: name || "Show",
+        description: `Track your progress through ${name || "this show"} — episodes, seasons, and what to watch next.`,
+      }),
+    };
+  },
   component: ShowDetail,
 });
 

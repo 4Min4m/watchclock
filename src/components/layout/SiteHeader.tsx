@@ -4,6 +4,7 @@ import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { Logo } from "@/components/brand/Logo";
 
 const NAV = [
   { label: "Home", to: "/" as const },
@@ -40,12 +41,8 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
         {/* LOGO SLOT — swap SVG here */}
         <Link to="/" className="group flex items-center gap-3">
-          <div
-            id="LOGO_PLACEHOLDER"
-            aria-label="LOGO_PLACEHOLDER"
-            className="grid h-10 w-10 place-items-center rounded-xl border border-primary/40 bg-gradient-to-br from-primary/20 to-primary/5 text-[10px] font-semibold uppercase tracking-widest text-primary/80 transition-all group-hover:border-primary/70"
-          >
-            LOGO
+          <div className="grid h-10 w-10 place-items-center rounded-xl border border-primary/40 bg-gradient-to-br from-primary/20 to-primary/5 transition-all group-hover:border-primary/70">
+            <Logo className="h-6 w-6" />
           </div>
           <span className="hidden text-lg font-semibold tracking-tight sm:inline">
             Watch<span className="text-primary">'</span>Clock

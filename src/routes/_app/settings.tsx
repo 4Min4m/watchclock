@@ -9,9 +9,13 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/settings")({
   ssr: false,
+  head: () => ({ 
+    meta: seo({ title: "Settings", noindex: true }) 
+  }),
   component: SettingsPage,
 });
 

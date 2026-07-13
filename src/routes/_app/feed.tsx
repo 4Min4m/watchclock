@@ -16,9 +16,16 @@ import { resolveAvatar } from "@/lib/avatars";
 import { showSlug } from "@/lib/types";
 import type { ActivityItem, TrendingShow } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/feed")({
   ssr: false,
+  head: () => ({ 
+    meta: seo({ 
+      title: "Activity", 
+      description: "What the people you follow are watching right now." 
+    }) 
+  }),
   component: FeedPage,
 });
 

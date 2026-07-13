@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { setSentryUser } from "@/lib/sentry";
 
 interface AuthContextValue {
   session: Session | null;
@@ -26,6 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
+      setSentryUser(s?.user?.id ?? null); 
           // Ghost-guest fix: signOut clears storage but doesn't navigate. On
           // SIGNED_OUT we hard-reload to `/` so the auth guard re-runs cleanly
           // and any component holding stale user state is discarded. Full
