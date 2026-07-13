@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
-  LayoutDashboard, CalendarDays, Tv, History, Bookmark,
+  Rss, LayoutDashboard, CalendarDays, Tv, History, Bookmark,
   Upload, Settings, LogOut, Clapperboard, Menu, X, User,
 } from "lucide-react";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { supabase } from "@/lib/supabase";
 import { UniversalSearch } from "@/components/layout/UniversalSearch";
 
 const NAV = [
+  { to: "/feed",      label: "Feed",      icon: Rss },
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/calendar",  label: "Calendar",  icon: CalendarDays },
   { to: "/shows",     label: "Shows",     icon: Tv },

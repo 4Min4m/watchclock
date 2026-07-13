@@ -21,6 +21,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as AppImportRouteImport } from './routes/_app/import'
 import { Route as AppHistoryRouteImport } from './routes/_app/history'
+import { Route as AppFeedRouteImport } from './routes/_app/feed'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppShowsIndexRouteImport } from './routes/_app/shows.index'
@@ -85,6 +86,11 @@ const AppHistoryRoute = AppHistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFeedRoute = AppFeedRouteImport.update({
+  id: '/feed',
+  path: '/feed',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
+  '/feed': typeof AppFeedRoute
   '/history': typeof AppHistoryRoute
   '/import': typeof AppImportRoute
   '/profile': typeof AppProfileRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
+  '/feed': typeof AppFeedRoute
   '/history': typeof AppHistoryRoute
   '/import': typeof AppImportRoute
   '/profile': typeof AppProfileRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/feed': typeof AppFeedRoute
   '/_app/history': typeof AppHistoryRoute
   '/_app/import': typeof AppImportRoute
   '/_app/profile': typeof AppProfileRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/calendar'
     | '/dashboard'
+    | '/feed'
     | '/history'
     | '/import'
     | '/profile'
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/calendar'
     | '/dashboard'
+    | '/feed'
     | '/history'
     | '/import'
     | '/profile'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/calendar'
     | '/_app/dashboard'
+    | '/_app/feed'
     | '/_app/history'
     | '/_app/import'
     | '/_app/profile'
@@ -307,6 +319,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHistoryRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/feed': {
+      id: '/_app/feed'
+      path: '/feed'
+      fullPath: '/feed'
+      preLoaderRoute: typeof AppFeedRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/dashboard': {
       id: '/_app/dashboard'
       path: '/dashboard'
@@ -355,6 +374,7 @@ const AppShowsRouteWithChildren = AppShowsRoute._addFileChildren(
 interface AppRouteChildren {
   AppCalendarRoute: typeof AppCalendarRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppFeedRoute: typeof AppFeedRoute
   AppHistoryRoute: typeof AppHistoryRoute
   AppImportRoute: typeof AppImportRoute
   AppProfileRoute: typeof AppProfileRoute
@@ -366,6 +386,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppCalendarRoute: AppCalendarRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppFeedRoute: AppFeedRoute,
   AppHistoryRoute: AppHistoryRoute,
   AppImportRoute: AppImportRoute,
   AppProfileRoute: AppProfileRoute,

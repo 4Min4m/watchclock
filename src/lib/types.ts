@@ -219,3 +219,38 @@ export interface ProfileRow {
   bio: string | null;
   avatar_url: string | null;
 }
+
+export type ActivityKind =
+  | "watched_episode" | "completed_show" | "rated_show"
+  | "favorited_show"  | "commented_episode" | "followed_user";
+
+export interface ActivityItem {
+  group_key: string;
+  actor_id: string;
+  actor_name: string;
+  actor_username: string;
+  actor_avatar: string | null;
+  kind: ActivityKind;
+  show_id: number | null;
+  show_name: string | null;
+  poster_path: string | null;
+  episode_id: number | null;
+  episode_name: string | null;
+  season_number: number | null;
+  episode_number: number | null;
+  target_user: string | null;
+  target_name: string | null;
+  target_username: string | null;
+  metadata: Record<string, unknown> | null;
+  event_count: number;
+  is_global: boolean;
+  created_at: string;
+}
+
+export interface TrendingShow {
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  watcher_count: number;
+  event_count: number;
+}
