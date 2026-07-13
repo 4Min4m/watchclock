@@ -11,9 +11,11 @@ import { Button } from "@/components/ui/button";
 import type { Show, WatchlistStatus, WatchlistOverviewItem } from "@/lib/types";
 import { showSlug, WATCHLIST_STATUS_LABEL } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/watchlist")({
   ssr: false,
+  head: () => ({ meta: seo({ title: "My Watchlist" }) }),
   component: WatchlistPage,
 });
 

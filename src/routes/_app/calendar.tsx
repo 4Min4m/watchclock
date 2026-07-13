@@ -18,9 +18,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/calendar")({
   ssr: false,
+  head: () => ({ meta: seo({ title: "Release Calendar" }) }),
   component: CalendarPage,
 });
 

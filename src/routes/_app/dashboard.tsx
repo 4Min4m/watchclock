@@ -13,9 +13,11 @@ import { SectionHeader } from "@/components/layout/PageHeader";
 import type { Show, UpNextRow, LibraryRow } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/dashboard")({
   ssr: false,
+  head: () => ({ meta: seo({ title: "Dashboard" }) }),
   component: Dashboard,
 });
 

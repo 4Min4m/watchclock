@@ -13,9 +13,11 @@ import { Link } from "@tanstack/react-router";
 import type { Show } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 import { toast } from "sonner";
+import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_app/shows/")({
   ssr: false,
+  head: () => ({ meta: seo({ title: "Browse Shows" }) }),
   component: ShowsDirectory,
 });
 
