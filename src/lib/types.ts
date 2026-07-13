@@ -220,12 +220,23 @@ export interface ProfileRow {
   avatar_url: string | null;
 }
 
+
 export type ActivityKind =
-  | "watched_episode" | "completed_show" | "rated_show"
-  | "favorited_show"  | "commented_episode" | "followed_user";
+  | "watched_episode"
+  | "completed_show"
+  | "rated_show"
+  | "favorited_show"
+  | "commented_episode"
+  | "followed_user"
+  | "posted_global";
 
 export interface ActivityItem {
   group_key: string;
+  /** NOTE: `number`, not TS `bigint`. PostgREST serializes bigserial to a JSON
+   *  number, and TS `bigint` is a distinct primitive requiring 123n literals —
+   *  typing it bigint would break every comparison and prop pass. Matches how
+   *  show_id / episode_id are already typed. */
+  activity_id: number;
   actor_id: string;
   actor_name: string;
   actor_username: string;
@@ -243,6 +254,7 @@ export interface ActivityItem {
   target_username: string | null;
   metadata: Record<string, unknown> | null;
   event_count: number;
+  comment_count: number;
   is_global: boolean;
   created_at: string;
 }
@@ -253,4 +265,15 @@ export interface TrendingShow {
   poster_path: string | null;
   watcher_count: number;
   event_count: number;
+}
+
+export interface ActivityCommentRow {
+  id: number;
+  user_id: string;
+  author_name: string;
+  author_username: string;
+  avatar_url: string | null;
+  content: string;
+  created_at: string;
+  deleted_at: string | null;
 }
