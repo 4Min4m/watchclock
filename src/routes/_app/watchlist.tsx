@@ -85,6 +85,7 @@ function WatchlistPage() {
       qc.invalidateQueries({ queryKey: ["watchlist"] });
       qc.invalidateQueries({ queryKey: ["up-next"] });
       qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["user-stats"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -100,6 +101,7 @@ function WatchlistPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["watchlist"] });
       qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["user-stats"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -167,6 +169,20 @@ function WatchlistPage() {
           <Button asChild className="mt-6">
             <Link to="/shows">Browse shows</Link>
           </Button>
+        </div>
+      ) : filter ? (
+        // A status filter is active — segments are redundant (explicit statuses
+        // force the caught_up segment anyway), so show a flat grid.
+        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+          {filtered.map((it, i) => (
+            <WatchlistCard
+              key={it.item_id}
+              item={it}
+              index={i}
+              onRemove={remove.mutate}
+              onStatusChange={(status) => setStatus.mutate({ id: it.item_id, status })}
+            />
+          ))}
         </div>
       ) : (
         <>

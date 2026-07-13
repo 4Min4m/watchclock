@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDropzone } from "react-dropzone";
 import { motion, AnimatePresence } from "framer-motion";
@@ -39,6 +39,16 @@ function ImportPage() {
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [jobId, setJobId] = useState<string | null>(null);
+  const [username, setUsername] = useState<string>("");
+
+  // Fetch current user's username
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user?.user_metadata?.username) {
+        setUsername(data.user.user_metadata.username);
+      }
+    });
+  }, []);
 
   const onDrop = useCallback((files: File[]) => {
     const f = files[0];
@@ -65,7 +75,13 @@ function ImportPage() {
   const job = useQuery({
     enabled: !!jobId && (status === "processing" || status === "uploading"),
     queryKey: ["import-job", jobId],
-    refetchInterval: 1500,
+    refetchInterval: (query) => {
+      const s = query.state.data?.status;
+      // Stop polling once terminal — otherwise we hammer the DB forever.
+      return s === "completed" || s === "completed_with_errors" || s === "failed"
+        ? false
+        : 1500;
+    },
     queryFn: async () => {
       const { data, error } = await supabase
         .from("import_jobs")
@@ -75,25 +91,32 @@ function ImportPage() {
         .eq("id", jobId!)
         .maybeSingle();
       if (error) throw error;
-      const j = data as ImportJob | null;
-      if (j?.status === "completed" || j?.status === "completed_with_errors") {
-        setStatus("done");
-        toast.success(
-          j.status === "completed"
-            ? `Imported ${j.watches_imported.toLocaleString()} watch events`
-            : `Imported with ${j.rows_failed} unmatched rows — review them later`,
-        );
-        qc.invalidateQueries({ queryKey: ["up-next"] });
-        qc.invalidateQueries({ queryKey: ["library"] });
-        qc.invalidateQueries({ queryKey: ["history"] });
-        qc.invalidateQueries({ queryKey: ["watchlist"] });
-      } else if (j?.status === "failed") {
-        setStatus("failed");
-        toast.error(j.error_message ?? "Import failed");
-      }
-      return j;
+      return data as ImportJob | null;   // ← pure: no setState, no toasts
     },
   });
+
+  // Side effects live HERE, keyed on the job status so they fire exactly once.
+  useEffect(() => {
+    const j = job.data;
+    if (!j) return;
+
+    if (j.status === "completed" || j.status === "completed_with_errors") {
+      setStatus("done");
+      toast.success(
+        j.status === "completed"
+          ? `Imported ${j.watches_imported.toLocaleString()} watch events`
+          : `Imported with ${j.rows_failed} unmatched rows — review them later`,
+      );
+      qc.invalidateQueries({ queryKey: ["up-next"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["history"] });
+      qc.invalidateQueries({ queryKey: ["watchlist"] });
+      qc.invalidateQueries({ queryKey: ["user-stats"] });   // ← stats changed too
+    } else if (j.status === "failed") {
+      setStatus("failed");
+      toast.error(j.error_message ?? "Import failed");
+    }
+  }, [job.data?.status]);   // only re-run when the STATUS changes
 
   async function startImport() {
     if (!file) return;
@@ -216,6 +239,11 @@ function ImportPage() {
             <div className="text-xs text-muted-foreground">{progress}%</div>
           </div>
           <Progress value={progress} className="h-1.5" />
+
+          <p className="mt-2 text-xs text-muted-foreground">
+            Importing into <span className="font-medium text-foreground">@{username}</span>.
+            Make sure this is the right account — imported history is tied to it.
+          </p>
 
           {(status === "processing" || status === "done") && job.data && (
             <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-3">

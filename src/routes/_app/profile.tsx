@@ -28,14 +28,7 @@ const searchSchema = z.object({ username: z.string().optional() });
 export const Route = createFileRoute("/_app/profile")({
   ssr: false,
   validateSearch: searchSchema,
-  head: ({ search }) => ({
-    meta: seo({
-      title: search.username ? `@${search.username}` : "Your profile",
-      description: search.username
-        ? `See what @${search.username} is watching on WatchClock.`
-        : "Your watch stats, favorites, and activity.",
-    }),
-  }),
+  head: () => ({ meta: seo({ title: "Profile", noindex: true }) }),
   component: ProfilePage,
 });
 

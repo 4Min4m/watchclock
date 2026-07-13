@@ -14,6 +14,7 @@ import {
   Loader2,
   Undo2,
   Star,
+  AlertTriangle,
 } from "lucide-react";
 import { supabase, backdropUrl } from "@/lib/supabase";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -462,32 +463,44 @@ function ShowDetail() {
             Seasons & episodes
           </h2>
           <div className="space-y-3">
-            {seasonsList.length === 0 && (
+            {seasonsList.length === 0 ? (
               show?.needs_enrichment ? (
-                <div className="rounded-2xl border border-primary/30 bg-primary/5 p-8 text-center">
-                  <Loader2 className="mx-auto mb-3 h-5 w-5 animate-spin text-primary" />
-                  <div className="text-sm font-medium">Fetching details…</div>
-                  <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                    We're pulling seasons and episodes from TMDB. This usually takes under a
-                    minute — refresh shortly.
-                  </p>
-                </div>
+                (show.enrichment_attempts ?? 0) >= 5 ? (
+                  // Retired: enrichment gave up after 5 attempts
+                  <div className="rounded-2xl border border-border bg-card p-8 text-center">
+                    <AlertTriangle className="mx-auto mb-3 h-5 w-5 text-muted-foreground" />
+                    <div className="text-sm font-medium">Details unavailable</div>
+                    <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+                      We couldn't match this title to a database entry. You can still track
+                      it manually, but episode data isn't available.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-primary/30 bg-primary/5 p-8 text-center">
+                    <Loader2 className="mx-auto mb-3 h-5 w-5 animate-spin text-primary" />
+                    <div className="text-sm font-medium">Fetching details…</div>
+                    <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+                      Pulling seasons and episodes from TMDB — usually under a minute.
+                    </p>
+                  </div>
+                )
               ) : (
                 <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
                   No seasons on file yet.
                 </div>
               )
+            ) : (
+              seasonsList.map((season) => (
+                <SeasonAccordion
+                  key={season.id}
+                  season={season}
+                  episodes={episodesBySeason.get(season.season_number) ?? []}
+                  watched={watchedSet}
+                  onToggle={(ep) => toggleEp.mutate(ep)}
+                  showId={id}
+                />
+              ))
             )}
-            {seasonsList.map((season) => (
-              <SeasonAccordion
-                key={season.id}
-                season={season}
-                episodes={episodesBySeason.get(season.season_number) ?? []}
-                watched={watchedSet}
-                onToggle={(ep) => toggleEp.mutate(ep)}
-                showId={id}
-              />
-            ))}
           </div>
         </section>
 

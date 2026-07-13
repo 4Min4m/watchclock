@@ -15,6 +15,7 @@ export interface Show {
   network?: string | null;
   type?: "tv" | "movie" | null;
   needs_enrichment?: boolean;
+  enrichment_attempts?: number;
 }
 
 export interface Season {
