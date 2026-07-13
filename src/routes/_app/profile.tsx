@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Check, Clock, Film, Loader2, Mail, Pencil, Star,
+  Check, Clock, Film, Loader2, Pencil, Star,
   Trophy, UserMinus, UserPlus, X, Zap,
 } from "lucide-react";
 import { z } from "zod";
@@ -164,7 +164,7 @@ function ProfilePage() {
   }
 
   const displayName =
-    p.display_name?.trim() || p.username || (isSelf ? user?.email?.split("@")[0] : "User") || "User";
+    p.display_name?.trim() || p.username || "User";
   const avatarSrc = resolveAvatar(p.avatar_url);
   const initials = displayName.slice(0, 2).toUpperCase();
 
@@ -246,16 +246,6 @@ function ProfilePage() {
                 )}
               </p>
             </div>
-
-            {/* Email is rendered ONLY for the signed-in owner. It comes from
-                useAuth().user (always the VIEWER), so a public profile can't
-                leak the target's email even by accident. */}
-            {isSelf && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Mail className="h-4 w-4 shrink-0" />
-                <span className="truncate">{user?.email}</span>
-              </div>
-            )}
           </div>
         </div>
       </motion.div>

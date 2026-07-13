@@ -5,11 +5,11 @@ import {
   Upload, Settings, LogOut, Menu, X, User,
 } from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { resolveAvatar } from "@/lib/avatars";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
 import { UniversalSearch } from "@/components/layout/UniversalSearch";
 import { Logo } from "@/components/brand/Logo";
 
@@ -27,13 +27,16 @@ const NAV = [
 
 export function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
     <>
       {/* Mobile top bar */}
       <div className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/80 px-4 py-3 backdrop-blur-xl md:hidden">
         <div className="flex items-center gap-2">
           <Logo className="h-7 w-7" />
-          <span className="font-semibold">Watch'Clock</span>
+          <span className="font-semibold">
+            Watch<span className="text-primary">'</span>Clock
+          </span>
         </div>
         <button
           type="button"
@@ -88,27 +91,33 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
   const profile = useQuery({
     enabled: !!user?.id,
+    // Shared key with the profile page and dashboard greeting — saving in the
+    // edit modal invalidates all three at once.
     queryKey: ["profile", user?.id],
     queryFn: async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, avatar_url")
+        .select("display_name, username, avatar_url")
         .eq("id", user!.id)
         .maybeSingle();
-      return data as { display_name: string | null; avatar_url: string | null } | null;
+      return data as {
+        display_name: string | null;
+        username: string | null;
+        avatar_url: string | null;
+      } | null;
     },
   });
 
   const avatarSrc = resolveAvatar(profile.data?.avatar_url);
-
-  const initials = (user?.email ?? "?")
-    .split("@")[0]
-    .slice(0, 2)
-    .toUpperCase();
+  const displayName =
+    profile.data?.display_name?.trim() ||
+    profile.data?.username ||
+    "You";
+  const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
     <div className="flex h-full flex-col p-4">
-      {/* Logo block */}
+      {/* Logo */}
       <div className="mb-8 flex items-center gap-3 px-2 pt-2">
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10">
           <Logo className="h-7 w-7" glow />
@@ -123,7 +132,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      {/* Global search — also opens anywhere with ⌘K / Ctrl+K */}
+      {/* Global search — the ⌘K listener is window-level, so it works anywhere */}
       <div className="mb-4 px-1">
         <UniversalSearch />
       </div>
@@ -161,6 +170,8 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
+      {/* User card. Shows @username, never the email — the sidebar is on every
+          page, so it's the most exposed surface in the app. */}
       <div className="mt-4 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-3">
         <div className="flex items-center gap-3">
           {avatarSrc ? (
@@ -174,14 +185,18 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
               {initials}
             </div>
           )}
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">
-              {profile.data?.display_name ?? user?.email?.split("@")[0] ?? "You"}
-            </div>
+
+          <Link
+            to="/profile"
+            onClick={onNavigate}
+            className="min-w-0 flex-1 transition-colors hover:text-primary"
+          >
+            <div className="truncate text-sm font-medium">{displayName}</div>
             <div className="truncate text-xs text-muted-foreground">
-              {user?.email ?? ""}
+              {profile.data?.username ? `@${profile.data.username}` : ""}
             </div>
-          </div>
+          </Link>
+
           <Button
             variant="ghost"
             size="icon"

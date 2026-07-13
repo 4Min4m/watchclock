@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Globe, Loader2, Search, Tv, User as UserIcon } from "lucide-react";
@@ -54,6 +55,14 @@ export function UniversalSearch() {
 
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 30);
+  }, [open]);
+
+  // Lock body scroll when open
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
   }, [open]);
 
   const ready = open && debounced.trim().length >= 2;
@@ -151,99 +160,101 @@ export function UniversalSearch() {
         </kbd>
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center p-4 pt-[12vh]">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={close} />
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 z-[200] flex items-start justify-center p-4 pt-[12vh]">
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={close} />
 
-          <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-glow)]">
-            <div className="flex items-center gap-3 border-b border-border px-4">
-              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <input
-                ref={inputRef}
-                value={term}
-                onChange={(e) => setTerm(e.target.value)}
-                placeholder="Search shows and people…"
-                className="w-full bg-transparent py-4 text-sm outline-none placeholder:text-muted-foreground"
-              />
-              {(local.isFetching || global.isFetching) && (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
-              )}
-            </div>
+            <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-glow)]">
+              <div className="flex items-center gap-3 border-b border-border px-4">
+                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <input
+                  ref={inputRef}
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  placeholder="Search shows and people…"
+                  className="w-full bg-transparent py-4 text-sm outline-none placeholder:text-muted-foreground"
+                />
+                {(local.isFetching || global.isFetching) && (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+                )}
+              </div>
 
-            <div className="max-h-[60vh] overflow-y-auto py-2">
-              {!ready ? (
-                <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                  Type at least 2 characters to search.
-                </p>
-              ) : (
-                <>
-                  {profiles.length > 0 && (
-                    <Section label="People" icon={<UserIcon className="h-3 w-3" />}>
-                      {profiles.map((r) => {
-                        const avatar = resolveAvatar(r.image_url);
-                        return (
-                          <Row key={r.entity_id} onClick={() => goProfile(r.subtitle)}>
-                            {avatar ? (
-                              <img src={avatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
-                            ) : (
-                              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
-                                {r.title.slice(0, 2).toUpperCase()}
+              <div className="max-h-[60vh] overflow-y-auto py-2">
+                {!ready ? (
+                  <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    Type at least 2 characters to search.
+                  </p>
+                ) : (
+                  <>
+                    {profiles.length > 0 && (
+                      <Section label="People" icon={<UserIcon className="h-3 w-3" />}>
+                        {profiles.map((r) => {
+                          const avatar = resolveAvatar(r.image_url);
+                          return (
+                            <Row key={r.entity_id} onClick={() => goProfile(r.subtitle)}>
+                              {avatar ? (
+                                <img src={avatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                              ) : (
+                                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                                  {r.title.slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="truncate text-sm">{r.title}</div>
+                                <div className="truncate text-[11px] text-muted-foreground">{r.subtitle}</div>
                               </div>
-                            )}
+                            </Row>
+                          );
+                        })}
+                      </Section>
+                    )}
+
+                    {shows.length > 0 && (
+                      <Section label="Shows" icon={<Tv className="h-3 w-3" />}>
+                        {shows.map((r) => (
+                          <Row key={r.entity_id} onClick={() => goShow(r.entity_id, r.title)}>
+                            <PosterThumb src={r.image_url} />
                             <div className="min-w-0">
                               <div className="truncate text-sm">{r.title}</div>
-                              <div className="truncate text-[11px] text-muted-foreground">{r.subtitle}</div>
+                              <div className="truncate text-[11px] text-muted-foreground">
+                                {r.subtitle}
+                                {r.show_type === "movie" ? " · Movie" : ""}
+                              </div>
                             </div>
                           </Row>
-                        );
-                      })}
-                    </Section>
-                  )}
+                        ))}
+                      </Section>
+                    )}
 
-                  {shows.length > 0 && (
-                    <Section label="Shows" icon={<Tv className="h-3 w-3" />}>
-                      {shows.map((r) => (
-                        <Row key={r.entity_id} onClick={() => goShow(r.entity_id, r.title)}>
-                          <PosterThumb src={r.image_url} />
-                          <div className="min-w-0">
-                            <div className="truncate text-sm">{r.title}</div>
-                            <div className="truncate text-[11px] text-muted-foreground">
-                              {r.subtitle}
-                              {r.show_type === "movie" ? " · Movie" : ""}
+                    {wantGlobal && (global.data?.length ?? 0) > 0 && (
+                      <Section label="More from TMDB" icon={<Globe className="h-3 w-3" />}>
+                        {global.data!.map((r) => (
+                          <Row key={r.tmdb_id} onClick={() => addFromTmdb(r)}>
+                            <PosterThumb src={r.poster_path} />
+                            <div className="min-w-0">
+                              <div className="truncate text-sm">{r.name}</div>
+                              <div className="truncate text-[11px] text-muted-foreground">
+                                {r.year} · Add to catalog
+                              </div>
                             </div>
-                          </div>
-                        </Row>
-                      ))}
-                    </Section>
-                  )}
+                          </Row>
+                        ))}
+                      </Section>
+                    )}
 
-                  {wantGlobal && (global.data?.length ?? 0) > 0 && (
-                    <Section label="More from TMDB" icon={<Globe className="h-3 w-3" />}>
-                      {global.data!.map((r) => (
-                        <Row key={r.tmdb_id} onClick={() => addFromTmdb(r)}>
-                          <PosterThumb src={r.poster_path} />
-                          <div className="min-w-0">
-                            <div className="truncate text-sm">{r.name}</div>
-                            <div className="truncate text-[11px] text-muted-foreground">
-                              {r.year} · Add to catalog
-                            </div>
-                          </div>
-                        </Row>
-                      ))}
-                    </Section>
-                  )}
-
-                  {nothingFound && (
-                    <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                      No results for “{debounced}”.
-                    </p>
-                  )}
-                </>
-              )}
+                    {nothingFound && (
+                      <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+                        No results for “{debounced}”.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
