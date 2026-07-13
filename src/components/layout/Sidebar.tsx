@@ -32,7 +32,7 @@ export function Sidebar() {
       {/* Mobile top bar */}
       <div className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/80 px-4 py-3 backdrop-blur-xl md:hidden">
         <div className="flex items-center gap-2">
-          <Logo className="h-7 w-7" />
+          <  className="h-7 w-7" />
           <span className="font-semibold">Watch'Clock</span>
         </div>
         <button
