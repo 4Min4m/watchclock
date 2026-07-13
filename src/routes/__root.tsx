@@ -13,6 +13,98 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AuthProvider } from "../lib/auth";
 import { Toaster } from "../components/ui/sonner";
+import { AlertTriangle, Home, RotateCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sentry } from "@/lib/sentry";
+
+/* ----------------------------- Root Error Boundary ----------------------------- */
+
+/**
+ * Root error boundary. Catches render/layout crashes anywhere in the tree and
+ * shows a recovery screen instead of a white page.
+ *
+ * TanStack's errorComponent does NOT auto-report to Sentry — the router
+ * swallows the error once it renders this. So we capture explicitly on mount,
+ * or these crashes would be invisible in telemetry.
+ */
+function RootErrorComponent({ error }: { error: Error }) {
+  const router = useRouter();
+
+  useEffect(() => {
+    Sentry.captureException(error, {
+      tags: { boundary: "root" },
+    });
+  }, [error]);
+
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-6 text-foreground">
+      <div className="relative w-full max-w-md text-center">
+        <div
+          className="pointer-events-none absolute inset-0 -z-10 opacity-60"
+          style={{ background: "var(--gradient-radial-amber)" }}
+        />
+
+        <div className="mx-auto mb-6 grid h-16 w-16 place-items-center rounded-2xl border border-destructive/40 bg-destructive/10 text-destructive">
+          <AlertTriangle className="h-7 w-7" />
+        </div>
+
+        <h1 className="text-3xl font-semibold tracking-tight">
+          Something went wrong
+        </h1>
+        <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
+          The app hit an unexpected error. It's been reported automatically —
+          refreshing usually gets you back on track.
+        </p>
+
+        {/* Dev only: the real message. Users never see internals. */}
+        {import.meta.env.DEV && (
+          <pre className="mt-6 overflow-x-auto rounded-xl border border-border bg-card p-4 text-left text-[11px] leading-relaxed text-destructive">
+            {error.message}
+            {error.stack ? `\n\n${error.stack.split("\n").slice(0, 6).join("\n")}` : ""}
+          </pre>
+        )}
+
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Button onClick={() => router.invalidate()}>
+            <RotateCw className="mr-1.5 h-4 w-4" />
+            Try again
+          </Button>
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Refresh page
+          </Button>
+          <Button variant="ghost" asChild>
+            <Link to="/">
+              <Home className="mr-1.5 h-4 w-4" />
+              Go home
+            </Link>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ----------------------------- Root 404 Boundary ----------------------------- */
+
+/** 404 — same aesthetic, different message. */
+function RootNotFoundComponent() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-6 text-foreground">
+      <div className="text-center">
+        <div className="text-6xl font-semibold tracking-tight text-primary">404</div>
+        <h1 className="mt-3 text-2xl font-semibold">Page not found</h1>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+          That page doesn't exist — it may have moved, or the link is wrong.
+        </p>
+        <Button asChild className="mt-6">
+          <Link to="/">Back to home</Link>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ----------------------------- Original Components ----------------------------- */
 
 function NotFoundComponent() {
   return (
@@ -98,8 +190,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   shellComponent: RootShell,
   component: RootComponent,
-  notFoundComponent: NotFoundComponent,
-  errorComponent: ErrorComponent,
+  errorComponent: RootErrorComponent,
+  notFoundComponent: RootNotFoundComponent,
 });
 
 function RootShell({ children }: { children: ReactNode }) {
