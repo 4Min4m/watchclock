@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
+import { toast } from "@/components/ui/use-toast"; // Added toast import
 
 /**
  * Sprint 1 additions to Lovable's file:
@@ -32,6 +33,8 @@ import { supabase } from "@/lib/supabase";
  *   4. "Back to home" affordance: minimal Link above the card so users can
  *      escape without the browser back button, without touching the
  *      cinematic layout.
+ *   5. Password reset: added "Forgot password?" link that triggers a reset
+ *      email flow via Supabase's resetPasswordForEmail.
  */
 const loginSearchSchema = z.object({
   redirect: z.string().startsWith("/").optional(),
@@ -68,6 +71,10 @@ function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  
+  // Password reset state
+  const [resetMode, setResetMode] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   // Kept for defense-in-depth: the beforeLoad guard catches this before
   // mount, but this covers the race where a session appears after render.
@@ -88,6 +95,29 @@ function LoginPage() {
       setError(toMessage(error));
       setGoogleLoading(false);
     }
+  }
+
+  async function sendReset() {
+    if (!email.trim()) {
+      toast({
+        title: "Email required",
+        description: "Please enter your email address first.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setResetting(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/auth/reset-password`,
+    });
+    setResetting(false);
+    // Deliberately the same message whether or not the account exists — telling
+    // an attacker "no such user" leaks which emails are registered.
+    toast({
+      title: "Reset link sent",
+      description: "If that email is registered, a reset link is on its way.",
+    });
+    setResetMode(false);
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -168,7 +198,10 @@ function LoginPage() {
               <button
                 key={m}
                 type="button"
-                onClick={() => setMode(m)}
+                onClick={() => {
+                  setMode(m);
+                  setResetMode(false);
+                }}
                 className={`flex-1 rounded-md py-2 text-sm font-medium transition-all ${
                   mode === m
                     ? "bg-background text-foreground shadow-sm"
@@ -216,17 +249,58 @@ function LoginPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="bg-background/50"
-              />
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                {mode === "signin" && !resetMode && (
+                  <button
+                    type="button"
+                    onClick={() => setResetMode(true)}
+                    className="text-xs text-muted-foreground transition-colors hover:text-primary"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              {resetMode ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    We'll send you a link to reset your password.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      onClick={sendReset}
+                      disabled={resetting}
+                      className="flex-1"
+                    >
+                      {resetting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Send reset link"
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setResetMode(false)}
+                      disabled={resetting}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Input
+                  id="password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="bg-background/50"
+                />
+              )}
             </div>
 
             {error && (
@@ -239,19 +313,21 @@ function LoginPage() {
               </motion.div>
             )}
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="h-11 w-full text-base font-medium amber-glow"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : mode === "signin" ? (
-                "Sign in"
-              ) : (
-                "Create account"
-              )}
-            </Button>
+            {!resetMode && (
+              <Button
+                type="submit"
+                disabled={loading}
+                className="h-11 w-full text-base font-medium amber-glow"
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : mode === "signin" ? (
+                  "Sign in"
+                ) : (
+                  "Create account"
+                )}
+              </Button>
+            )}
           </form>
         </div>
 
