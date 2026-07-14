@@ -133,7 +133,7 @@ function Dashboard() {
   const nextBatch = Math.min(LIBRARY_PAGE_SIZE, Math.max(0, Number(totalShows) - shownShows));
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:px-10 md:py-14">
       <motion.header
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -204,14 +204,14 @@ function Dashboard() {
           icon={<Tv className="h-4 w-4" />}
         />
         {library.isLoading ? (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
         ) : libraryRows.length > 0 ? (
           <>
-            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
               {libraryRows.map((row, i) => (
                 <ShowCard key={row.show_id} show={libraryRowToShow(row)} index={i} />
               ))}

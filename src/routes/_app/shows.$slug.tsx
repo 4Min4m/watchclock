@@ -84,7 +84,7 @@ function ShowDetail() {
   const isMovie = showQ.data?.type === "movie";
   // Un-enriched shell rows have null `type`; assume TV so they don't get
   // stuck showing the movie placeholder before enrichment lands.
-  const isTv = showQ.data?.type === "tv" || (showQ.data && !showQ.data.type);
+  const isTv = !!showQ.data && (showQ.data.type === "tv" || !showQ.data.type);
 
   const seasonsQ = useQuery({
     enabled: isTv,

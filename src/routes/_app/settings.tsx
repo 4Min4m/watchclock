@@ -24,6 +24,7 @@ function SettingsPage() {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [saving, setSaving] = useState(false);
+  const isOAuthOnly = user?.app_metadata?.provider !== "email";
 
   useEffect(() => {
     if (!user) return;
@@ -121,7 +122,96 @@ function SettingsPage() {
     </div>
   );
 }
+function ChangePassword() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [saving, setSaving] = useState(false);
 
+  const tooShort = next.length > 0 && next.length < 8;
+  const mismatch = confirm.length > 0 && next !== confirm;
+  const canSave = next.length >= 8 && next === confirm && !saving;
+
+  async function updatePassword() {
+    if (!canSave) return;
+    setSaving(true);
+    // NOTE: Supabase's updateUser does NOT verify the current password — the
+    // session token is the authorization. We still ask for it and re-auth
+    // first, so a walk-up attacker with an unlocked laptop can't silently
+    // change the password and lock the owner out.
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user?.email) {
+      const { error: reauthError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: current,
+      });
+      if (reauthError) {
+        setSaving(false);
+        toast.error("Current password is incorrect");
+        return;
+      }
+    }
+
+    const { error } = await supabase.auth.updateUser({ password: next });
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setCurrent(""); setNext(""); setConfirm("");
+    toast.success("Password updated");
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-4 text-base font-semibold">Change password</h2>
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="current-pw">Current password</Label>
+          <Input
+            id="current-pw"
+            type="password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            autoComplete="current-password"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="new-pw">New password</Label>
+          <Input
+            id="new-pw"
+            type="password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            autoComplete="new-password"
+          />
+          {tooShort && (
+            <p className="text-[11px] text-destructive">At least 8 characters.</p>
+          )}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirm-pw">Confirm new password</Label>
+          <Input
+            id="confirm-pw"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+          />
+          {mismatch && (
+            <p className="text-[11px] text-destructive">Passwords don't match.</p>
+          )}
+        </div>
+        <div className="flex justify-end">
+          <Button onClick={updatePassword} disabled={!canSave}>
+            {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+            Update password
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
 /**
  * Account deletion. The actual delete runs in the `delete-account` Edge
  * Function, because removing an auth.users row requires the SERVICE ROLE key —

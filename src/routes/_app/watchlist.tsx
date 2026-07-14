@@ -124,7 +124,7 @@ function WatchlistPage() {
   }, [filtered]);
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:px-10 md:py-14">
       <PageHeader
         eyebrow="Saved for later"
         title="Your watchlist"

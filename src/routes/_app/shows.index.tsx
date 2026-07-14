@@ -217,7 +217,7 @@ function ShowsDirectory() {
   }, [shows.data, query, genre, sort]);
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-10 md:px-10 md:py-14">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:px-10 md:py-14">
       <PageHeader
         eyebrow="Directory"
         title="Discover shows"
@@ -307,13 +307,13 @@ function ShowsDirectory() {
           icon={<Tv className="h-4 w-4" />}
         />
         {shows.isLoading ? (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
         ) : filtered.length ? (
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {filtered.map((s, i) => (
               <ShowCard key={s.id} show={s} index={i} />
             ))}

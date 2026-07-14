@@ -162,7 +162,7 @@ export function UniversalSearch() {
 
       {open &&
         createPortal(
-          <div className="fixed inset-0 z-[200] flex items-start justify-center p-4 pt-[12vh]">
+          <div className="fixed inset-0 z-[200] flex items-start justify-center p-4 pt-[6vh] sm:pt-[12vh]">
             <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={close} />
 
             <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-glow)]">
@@ -278,7 +278,7 @@ function Row({ onClick, children }: { onClick: () => void; children: React.React
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-[color:var(--surface-elevated)]"
+      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[color:var(--surface-elevated)] active:bg-[color:var(--surface-elevated)]"
     >
       {children}
     </button>
