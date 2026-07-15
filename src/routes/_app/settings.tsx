@@ -116,7 +116,7 @@ function SettingsPage() {
             Sign out
           </Button>
         </section>
-
+         <ChangePassword />
         <DangerZone />
       </motion.div>
     </div>

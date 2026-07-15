@@ -219,7 +219,7 @@ function DayColumn({
 
   return (
     <div
-      className={`flex min-h-[220px] flex-col rounded-2xl border p-3 transition-colors ${
+      className={`flex min-h-[120px] lg:min-h-[220px] flex-col rounded-2xl border p-3 transition-colors ${
         isToday
           ? "border-primary/50 bg-primary/5"
           : "border-border bg-card/40"

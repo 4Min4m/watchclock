@@ -278,3 +278,13 @@ export interface ActivityCommentRow {
   created_at: string;
   deleted_at: string | null;
 }
+
+export interface FollowSuggestion {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  shared_shows: number;
+  sample_show: string;
+  stat_episodes: number;
+}

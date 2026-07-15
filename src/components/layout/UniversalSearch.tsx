@@ -124,23 +124,20 @@ export function UniversalSearch() {
   /** Adding a TMDB result creates a shell row; the enrichment cron fills in
    *  seasons/episodes within a minute. The shows_tmdb_id_uniq index makes
    *  this idempotent — two users adding the same show can't duplicate it. */
-  const addFromTmdb = async (r: TmdbRow) => {
-    const { data, error } = await supabase
-      .from("shows")
-      .insert({ name: r.name, tmdb_id: r.tmdb_id, type: "tv", needs_enrichment: true })
-      .select("id")
-      .single();
-    if (error) {
-      // Unique violation = someone already added it; find and go there.
-      const { data: existing } = await supabase
-        .from("shows").select("id").eq("tmdb_id", r.tmdb_id).maybeSingle();
-      if (existing) return goShow(existing.id, r.name);
-      toast.error(error.message);
-      return;
-    }
-    toast.success(`Added ${r.name} — details arriving shortly`);
-    goShow(data.id, r.name);
-  };
+const addFromTmdb = async (r: TmdbRow) => {
+  // Direct .insert() is blocked by RLS — the catalog is read-only to users.
+  // This RPC creates a constrained shell on their behalf and is idempotent.
+  const { data, error } = await supabase.rpc("add_show_from_tmdb", {
+    p_tmdb_id: r.tmdb_id,
+    p_name: r.name,
+  });
+  if (error) {
+    toast.error(error.message);
+    return;
+  }
+  toast.success(`Added ${r.name} — details arriving shortly`);
+  goShow(String(data), r.name);
+};
 
   const nothingFound =
     ready && !local.isFetching && !global.isFetching &&

@@ -14,6 +14,7 @@ import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
 import { Route as AppShowsRouteImport } from './routes/_app/shows'
@@ -50,6 +51,11 @@ const AppRoute = AppRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/shows': typeof AppShowsRouteWithChildren
   '/watchlist': typeof AppWatchlistRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/shows/$slug': typeof AppShowsSlugRoute
   '/shows/': typeof AppShowsIndexRoute
 }
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRoute
   '/watchlist': typeof AppWatchlistRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/shows/$slug': typeof AppShowsSlugRoute
   '/shows': typeof AppShowsIndexRoute
 }
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/_app/shows': typeof AppShowsRouteWithChildren
   '/_app/watchlist': typeof AppWatchlistRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/_app/shows/$slug': typeof AppShowsSlugRoute
   '/_app/shows/': typeof AppShowsIndexRoute
 }
@@ -194,6 +203,7 @@ export interface FileRouteTypes {
     | '/shows'
     | '/watchlist'
     | '/auth/callback'
+    | '/auth/reset-password'
     | '/shows/$slug'
     | '/shows/'
   fileRoutesByTo: FileRoutesByTo
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/watchlist'
     | '/auth/callback'
+    | '/auth/reset-password'
     | '/shows/$slug'
     | '/shows'
   id:
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/_app/shows'
     | '/_app/watchlist'
     | '/auth/callback'
+    | '/auth/reset-password'
     | '/_app/shows/$slug'
     | '/_app/shows/'
   fileRoutesById: FileRoutesById
@@ -243,6 +255,7 @@ export interface RootRouteChildren {
   DiscoverRoute: typeof DiscoverRoute
   LoginRoute: typeof LoginRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -280,6 +293,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -425,6 +445,7 @@ const rootRouteChildren: RootRouteChildren = {
   DiscoverRoute: DiscoverRoute,
   LoginRoute: LoginRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
