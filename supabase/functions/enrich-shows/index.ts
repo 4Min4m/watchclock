@@ -205,8 +205,8 @@ interface MovieDetails {
   poster_path: string | null;
   backdrop_path: string | null;
   genres: Array<{ name: string }>;
-  imdb_id: string | null;
   runtime: number | null;
+  imdb_id: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,10 +304,10 @@ async function enrichMovie(admin: SupabaseClient, show: ClaimedShow, tmdbId: num
       overview: m.overview,
       status: m.status,
       first_air_date: dateOrNull(m.release_date),
-      runtime_min: m.runtime && m.runtime > 0 ? m.runtime : null,
       poster_path: img(m.poster_path, POSTER_SIZE),
       backdrop_path: img(m.backdrop_path, BACKDROP_SIZE),
       genres: m.genres.map((g) => g.name),
+      runtime_min: m.runtime && m.runtime > 0 ? m.runtime : null,
       metadata_source: "tmdb",
       needs_enrichment: false,
       enrichment_error: null,

@@ -31,6 +31,29 @@ function showKey(tvdbId: number | null, name: string | null): string | null {
   return null;
 }
 
+/**
+ * Which resolved shows are movies RIGHT NOW? This routes watch records that
+ * have no season/episode numbers: type='movie' → user_movie_watches, anything
+ * else → row error (unchanged behavior). Chunked .in() keeps PostgREST URLs
+ * under length limits at catalog scale.
+ */
+async function fetchMovieShowIds(
+  admin: SupabaseClient,
+  showIds: number[],
+): Promise<Set<number>> {
+  const movieIds = new Set<number>();
+  for (const batch of chunk(showIds, 500)) {
+    const { data, error } = await admin
+      .from('shows')
+      .select('id')
+      .eq('type', 'movie')
+      .in('id', batch);
+    if (error) throw new ImportError('shows (type lookup)', error);
+    for (const row of data ?? []) movieIds.add(row.id as number);
+  }
+  return movieIds;
+}
+
 class ImportError extends Error {
   constructor(phase: string, cause: { message?: string } | null) {
     super(`Import failed during "${phase}": ${cause?.message ?? 'unknown database error'}`);
@@ -183,6 +206,7 @@ async function resolveEpisodes(
   admin: SupabaseClient,
   parsed: ParsedExport,
   showIdByKey: Map<string, number>,
+  movieShowIds: Set<number>,
   failRow: (reason: string, record: object) => void,
 ): Promise<{ episodeIdByKey: Map<string, number>; imported: number }> {
   interface EpisodeRef {
@@ -202,9 +226,16 @@ async function resolveEpisodes(
     episodeNumber: number | null;
   }): void => {
     if (rec.seasonNumber === null || rec.episodeNumber === null) {
-      // Episode id alone can't be materialized without season/episode numbers
-      // (TVDB lookup happens in the enrichment worker, not the import path).
-      failRow('Episode lacks season/episode numbers; queued row needs enrichment', rec);
+      // No season/episode numbers. If the resolved show is a movie, this is a
+      // movie watch record — handled by the movie_watches phase, not an error.
+      const sKey = showKey(rec.showTvdbId, rec.showName);
+      const sId = sKey ? showIdByKey.get(sKey) : undefined;
+      if (sId !== undefined && movieShowIds.has(sId)) return;
+      failRow(
+        'No season/episode numbers and show is not classified as a movie yet; ' +
+          'if it is a movie, a re-import after enrichment will recover it',
+        rec,
+      );
       return;
     }
     const sKey = showKey(rec.showTvdbId, rec.showName);
@@ -314,6 +345,51 @@ async function importWatchHistory(
       ignoreDuplicates: true, // re-importing the same export is a no-op
     });
     if (error) throw new ImportError('watch history', error);
+    imported += batch.length;
+    await onProgress(imported);
+  }
+  return imported;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3b — movie watches (idempotent: unique (user, show, watched_at))
+// ---------------------------------------------------------------------------
+async function importMovieWatches(
+  admin: SupabaseClient,
+  userId: string,
+  watches: NormalizedWatchRecord[],
+  showIdByKey: Map<string, number>,
+  movieShowIds: Set<number>,
+  onProgress: (count: number) => Promise<void>,
+): Promise<number> {
+  const rowsByDedupeKey = new Map<
+    string,
+    { user_id: string; show_id: number; watched_at: string; source: string }
+  >();
+
+  for (const w of watches) {
+    if (w.seasonNumber !== null && w.episodeNumber !== null) continue; // episode path
+    const sKey = showKey(w.showTvdbId, w.showName);
+    const showId = sKey ? showIdByKey.get(sKey) : undefined;
+    if (showId === undefined || !movieShowIds.has(showId)) continue; // fail-rowed in phase 2
+
+    rowsByDedupeKey.set(`${showId}:${w.watchedAt}`, {
+      user_id: userId,
+      show_id: showId,
+      watched_at: w.watchedAt,
+      // 'tvtime_import' makes the DB triggers skip feed emission and
+      // watchlist mutation — a historical import must not detonate either.
+      source: IMPORT_SOURCE,
+    });
+  }
+
+  let imported = 0;
+  for (const batch of chunk([...rowsByDedupeKey.values()], BATCH_SIZE)) {
+    const { error } = await admin.from('user_movie_watches').upsert(batch, {
+      onConflict: 'user_id,show_id,watched_at',
+      ignoreDuplicates: true, // re-importing the same export is a no-op
+    });
+    if (error) throw new ImportError('movie watch history', error);
     imported += batch.length;
     await onProgress(imported);
   }
@@ -432,10 +508,16 @@ export async function runTvTimeImport(opts: {
 
     // ---- Resolve + import, phase by phase ----------------------------------
     const { showIdByKey, imported: showsImported } = await resolveShows(admin, parsed);
+    // Movie routing map. Shells created THIS run default to type='tv' until
+    // enrichment classifies them, so a first-ever import of a brand-new movie
+    // still fail-rows its watches — and a re-import after enrichment recovers
+    // them, because every phase is idempotent. (Proper fix: surface TV Time's
+    // movie/episode distinction in parser.ts so shells are born typed.)
+    const movieShowIds = await fetchMovieShowIds(admin, [...new Set(showIdByKey.values())]);
     await updateJob(admin, jobId, { phase: 'episodes', shows_imported: showsImported });
 
     const { episodeIdByKey, imported: episodesImported } = await resolveEpisodes(
-      admin, parsed, showIdByKey, failRow,
+      admin, parsed, showIdByKey, movieShowIds, failRow,
     );
     await updateJob(admin, jobId, { phase: 'watch_history', episodes_imported: episodesImported });
 
@@ -443,7 +525,17 @@ export async function runTvTimeImport(opts: {
       admin, userId, parsed.watches, showIdByKey, episodeIdByKey,
       (count) => updateJob(admin, jobId, { watches_imported: count }),
     );
-    await updateJob(admin, jobId, { phase: 'watchlist', watches_imported: watchesImported });
+    await updateJob(admin, jobId, { phase: 'movie_watches', watches_imported: watchesImported });
+
+    const movieWatchesImported = await importMovieWatches(
+      admin, userId, parsed.watches, showIdByKey, movieShowIds,
+      (count) => updateJob(admin, jobId, { watches_imported: watchesImported + count }),
+    );
+    console.log(`[import:${jobId}] movie watches imported: ${movieWatchesImported}`);
+    await updateJob(admin, jobId, {
+      phase: 'watchlist',
+      watches_imported: watchesImported + movieWatchesImported,
+    });
 
     const watchlistImported = await importWatchlist(admin, userId, parsed.follows, showIdByKey);
     await updateJob(admin, jobId, { phase: 'ratings', watchlist_imported: watchlistImported });
@@ -461,7 +553,7 @@ export async function runTvTimeImport(opts: {
       rowsParsed: parsed.rowsParsed,
       showsImported,
       episodesImported,
-      watchesImported,
+      watchesImported: watchesImported + movieWatchesImported,
       watchlistImported,
       ratingsImported,
       rowsFailed: allErrors.length,
