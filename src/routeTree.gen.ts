@@ -20,6 +20,7 @@ import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
 import { Route as AppShowsRouteImport } from './routes/_app/shows'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
+import { Route as AppMoviesRouteImport } from './routes/_app/movies'
 import { Route as AppImportRouteImport } from './routes/_app/import'
 import { Route as AppHistoryRouteImport } from './routes/_app/history'
 import { Route as AppFeedRouteImport } from './routes/_app/feed'
@@ -83,6 +84,11 @@ const AppProfileRoute = AppProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMoviesRoute = AppMoviesRouteImport.update({
+  id: '/movies',
+  path: '/movies',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppImportRoute = AppImportRouteImport.update({
   id: '/import',
   path: '/import',
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/feed': typeof AppFeedRoute
   '/history': typeof AppHistoryRoute
   '/import': typeof AppImportRoute
+  '/movies': typeof AppMoviesRoute
   '/profile': typeof AppProfileRoute
   '/settings': typeof AppSettingsRoute
   '/shows': typeof AppShowsRouteWithChildren
@@ -155,6 +162,7 @@ export interface FileRoutesByTo {
   '/feed': typeof AppFeedRoute
   '/history': typeof AppHistoryRoute
   '/import': typeof AppImportRoute
+  '/movies': typeof AppMoviesRoute
   '/profile': typeof AppProfileRoute
   '/settings': typeof AppSettingsRoute
   '/watchlist': typeof AppWatchlistRoute
@@ -176,6 +184,7 @@ export interface FileRoutesById {
   '/_app/feed': typeof AppFeedRoute
   '/_app/history': typeof AppHistoryRoute
   '/_app/import': typeof AppImportRoute
+  '/_app/movies': typeof AppMoviesRoute
   '/_app/profile': typeof AppProfileRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/shows': typeof AppShowsRouteWithChildren
@@ -198,6 +207,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/history'
     | '/import'
+    | '/movies'
     | '/profile'
     | '/settings'
     | '/shows'
@@ -218,6 +228,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/history'
     | '/import'
+    | '/movies'
     | '/profile'
     | '/settings'
     | '/watchlist'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/_app/feed'
     | '/_app/history'
     | '/_app/import'
+    | '/_app/movies'
     | '/_app/profile'
     | '/_app/settings'
     | '/_app/shows'
@@ -337,6 +349,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProfileRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/movies': {
+      id: '/_app/movies'
+      path: '/movies'
+      fullPath: '/movies'
+      preLoaderRoute: typeof AppMoviesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/import': {
       id: '/_app/import'
       path: '/import'
@@ -417,6 +436,7 @@ interface AppRouteChildren {
   AppFeedRoute: typeof AppFeedRoute
   AppHistoryRoute: typeof AppHistoryRoute
   AppImportRoute: typeof AppImportRoute
+  AppMoviesRoute: typeof AppMoviesRoute
   AppProfileRoute: typeof AppProfileRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppShowsRoute: typeof AppShowsRouteWithChildren
@@ -430,6 +450,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFeedRoute: AppFeedRoute,
   AppHistoryRoute: AppHistoryRoute,
   AppImportRoute: AppImportRoute,
+  AppMoviesRoute: AppMoviesRoute,
   AppProfileRoute: AppProfileRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppShowsRoute: AppShowsRouteWithChildren,

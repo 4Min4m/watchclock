@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
-import { toast } from "@/components/ui/use-toast"; // Added toast import
+import { toast } from "sonner";
 
 /**
  * Sprint 1 additions to Lovable's file:
@@ -97,28 +97,25 @@ function LoginPage() {
     }
   }
 
-  async function sendReset() {
-    if (!email.trim()) {
-      toast({
-        title: "Email required",
-        description: "Please enter your email address first.",
-        variant: "destructive",
-      });
-      return;
-    }
-    setResetting(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/auth/reset-password`,
-    });
-    setResetting(false);
-    // Deliberately the same message whether or not the account exists — telling
-    // an attacker "no such user" leaks which emails are registered.
-    toast({
-      title: "Reset link sent",
-      description: "If that email is registered, a reset link is on its way.",
-    });
-    setResetMode(false);
+async function sendReset() {
+  if (!email.trim()) {
+    toast.error("Please enter your email address first");
+    return;
   }
+  setResetting(true);
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${window.location.origin}/auth/reset-password`,
+  });
+  setResetting(false);
+  if (error) {
+    toast.error(error.message);
+    return;
+  }
+  // Same message whether or not the account exists — telling an attacker
+  // "no such user" leaks which emails are registered.
+  toast.success("If that email is registered, a reset link is on its way.");
+  setResetMode(false);
+}
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

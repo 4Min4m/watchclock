@@ -185,6 +185,24 @@ export interface WatchlistOverviewItem {
   total_items: number;
 }
 
+/** Row of `get_movie_collection(p_limit, p_offset)` — migration 0024.
+ *  `segment` derives from user_movie_watches (truth), never from `status`
+ *  (a shelf label): every imported movie currently says status='watching',
+ *  which means nothing. */
+export interface MovieCollectionItem {
+  item_id: number;
+  added_at: string;
+  status: WatchlistStatus;
+  show_id: number;
+  show_name: string;
+  poster_path: string | null;
+  runtime_min: number | null;
+  watch_count: number;
+  last_watched_at: string | null;
+  segment: "watched" | "unwatched";
+  total_items: number;
+}
+
 /** Row of `get_personal_recommendations(p_limit)`. */
 export interface PersonalRecommendation {
   rec_show_id: number;
@@ -229,7 +247,8 @@ export type ActivityKind =
   | "favorited_show"
   | "commented_episode"
   | "followed_user"
-  | "posted_global";
+  | "posted_global"
+  | "watched_movie";
 
 export interface ActivityItem {
   group_key: string;

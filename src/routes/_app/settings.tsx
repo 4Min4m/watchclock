@@ -116,13 +116,13 @@ function SettingsPage() {
             Sign out
           </Button>
         </section>
-         <ChangePassword />
+        <ChangePassword isOAuthOnly={isOAuthOnly} />
         <DangerZone />
       </motion.div>
     </div>
   );
 }
-function ChangePassword() {
+function ChangePassword({ isOAuthOnly }: { isOAuthOnly: boolean }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -132,13 +132,28 @@ function ChangePassword() {
   const mismatch = confirm.length > 0 && next !== confirm;
   const canSave = next.length >= 8 && next === confirm && !saving;
 
+  // Google users have no password to change — updateUser({password}) would
+  // SET one, which is confusing UX ("change" implies one exists). Show a
+  // clear message instead of a form that asks for a current password they
+  // never had.
+  if (isOAuthOnly) {
+    return (
+      <section className="rounded-2xl border border-border bg-card p-6">
+        <h2 className="mb-2 text-base font-semibold">Password</h2>
+        <p className="text-sm text-muted-foreground">
+          You signed in with Google, so there's no password to manage here.
+          Your account security is handled through your Google account.
+        </p>
+      </section>
+    );
+  }
+
   async function updatePassword() {
     if (!canSave) return;
     setSaving(true);
-    // NOTE: Supabase's updateUser does NOT verify the current password — the
-    // session token is the authorization. We still ask for it and re-auth
-    // first, so a walk-up attacker with an unlocked laptop can't silently
-    // change the password and lock the owner out.
+    // Supabase's updateUser does NOT verify the current password — the session
+    // token is the authorization. We re-auth with the current password first
+    // so a walk-up attacker with an unlocked session can't silently change it.
     const { data: { user } } = await supabase.auth.getUser();
     if (user?.email) {
       const { error: reauthError } = await supabase.auth.signInWithPassword({
@@ -158,7 +173,9 @@ function ChangePassword() {
       toast.error(error.message);
       return;
     }
-    setCurrent(""); setNext(""); setConfirm("");
+    setCurrent("");
+    setNext("");
+    setConfirm("");
     toast.success("Password updated");
   }
 
