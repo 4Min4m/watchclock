@@ -14,6 +14,7 @@ export interface Show {
   genres?: string[] | null;
   network?: string | null;
   type?: "tv" | "movie" | null;
+  runtime_min?: number | null;
   needs_enrichment?: boolean;
   enrichment_attempts?: number;
 }
