@@ -1088,6 +1088,7 @@ function MovieDetail({
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["movie-watches", id] });
     qc.invalidateQueries({ queryKey: ["movie-collection"] });
+    qc.invalidateQueries({ queryKey: ["history"] });
     // The DB trigger flips watchlist status to 'completed' on manual watches
     // — refetch the entry so the pill reflects it without a reload.
     qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });

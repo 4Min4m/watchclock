@@ -476,6 +476,7 @@ function invalidateMovieData(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["movie-watches"] });
   qc.invalidateQueries({ queryKey: ["watchlist-entry"] });
   qc.invalidateQueries({ queryKey: ["watchlist"] });
+  qc.invalidateQueries({ queryKey: ["history"] });
   qc.invalidateQueries({ queryKey: ["user-stats"] });
 }
 
