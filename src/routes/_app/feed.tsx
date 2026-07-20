@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Bookmark, Check, Flame, Loader2, MessageCircle,
+  Bookmark, Check, Film, Flame, Loader2, MessageCircle,
   Sparkles, Star, Trophy, UserPlus, Users,
 } from "lucide-react";
 import { formatDistanceToNow, parseISO } from "date-fns";
@@ -227,6 +227,7 @@ function ActivityCard({ item, index }: { item: ActivityItem; index: number }) {
 
   const icon = {
     watched_episode: <Check className="h-3.5 w-3.5" />,
+    watched_movie: <Film className="h-3.5 w-3.5" />,
     completed_show: <Trophy className="h-3.5 w-3.5" />,
     rated_show: <Star className="h-3.5 w-3.5" />,
     favorited_show: <Star className="h-3.5 w-3.5" />,
@@ -271,6 +272,15 @@ function ActivityCard({ item, index }: { item: ActivityItem; index: number }) {
               </span>
             )}
           </>
+        );
+      case "watched_movie":
+        return item.event_count > 1 ? (
+          <>
+            {actorLink} watched the movie {showLink}{" "}
+            <span className="text-primary">×{item.event_count}</span>
+          </>
+        ) : (
+          <>{actorLink} watched the movie {showLink}</>
         );
       case "completed_show":
         return <>{actorLink} finished {showLink} 🎉</>;
@@ -355,6 +365,7 @@ function ActivityCard({ item, index }: { item: ActivityItem; index: number }) {
           {/* Quick-add shortcut on show-bearing cards */}
           {item.show_id &&
             (item.kind === "watched_episode" ||
+             item.kind === "watched_movie" ||
              item.kind === "completed_show" ||
              item.kind === "favorited_show") && (
               <QuickWatchlistButton showId={item.show_id} showName={item.show_name!} />
