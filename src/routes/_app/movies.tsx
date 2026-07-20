@@ -12,6 +12,7 @@ import type { Show, WatchlistStatus, MovieCollectionItem } from "@/lib/types";
 import { showSlug, WATCHLIST_STATUS_LABEL } from "@/lib/types";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
+import { fetchMovieCollection } from "@/lib/movieCollection";
 
 export const Route = createFileRoute("/_app/movies")({
   ssr: false,
@@ -27,31 +28,6 @@ const STATUS_ORDER: WatchlistStatus[] = [
   "dropped",
   "archived",
 ];
-
-const PAGE_SIZE = 500;
-
-// Same defensive pagination as the watchlist: get_movie_collection returns
-// total_items on every row (count(*) over ()), and the loop cap prevents a
-// server bug from ever turning this into an infinite request storm.
-async function fetchMovieCollection(): Promise<MovieCollectionItem[]> {
-  const all: MovieCollectionItem[] = [];
-  let offset = 0;
-
-  for (let i = 0; i < 25; i++) {
-    const { data, error } = await supabase.rpc("get_movie_collection", {
-      p_limit: PAGE_SIZE,
-      p_offset: offset,
-    });
-    if (error) throw error;
-    const batch = (data ?? []) as MovieCollectionItem[];
-    all.push(...batch);
-    const total = batch[0]?.total_items ?? all.length;
-    if (batch.length < PAGE_SIZE || all.length >= total) break;
-    offset += PAGE_SIZE;
-  }
-
-  return all;
-}
 
 const SEGMENTS = [
   { key: "unwatched" as const, label: "Not watched yet", hint: "In your collection, no watch logged" },
