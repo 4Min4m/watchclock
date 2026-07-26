@@ -45,6 +45,12 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   const { mode } = Route.useSearch();
 
+  // Persistence only (theme swap removed). This effect must survive — it's
+  // what makes storedMode() work for fresh tabs with no ?mode in the URL.
+  useEffect(() => {
+    window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+  }, [mode]);
+
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
       <Sidebar />
