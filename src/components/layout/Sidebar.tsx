@@ -118,21 +118,23 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col p-4">
-      {/* Logo & Theme Toggle */}
-      <div className="mb-8 flex items-center justify-between gap-3 px-2 pt-2">
-        <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10">
-            <Logo className="h-7 w-7" glow />
+      {/* Logo */}
+      <div className="mb-4 flex items-center gap-3 px-2 pt-2">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10">
+          <Logo className="h-7 w-7" glow />
+        </div>
+        <div className="min-w-0">
+          <div className="truncate text-base font-semibold tracking-tight">
+            Watch<span className="text-primary">'</span>Clock
           </div>
-          <div className="min-w-0">
-            <div className="truncate text-base font-semibold tracking-tight">
-              Watch<span className="text-primary">'</span>Clock
-            </div>
-            <div className="truncate text-[11px] uppercase tracking-widest text-muted-foreground">
-              Cinematic tracker
-            </div>
+          <div className="truncate text-[11px] uppercase tracking-widest text-muted-foreground">
+            Cinematic tracker
           </div>
         </div>
+      </div>
+
+      {/* Mode toggle — its own full-width row, above search */}
+      <div className="mb-4 px-1">
         <ModeToggle />
       </div>
 
