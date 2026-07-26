@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { supabase } from "@/lib/supabase";
+import { useEffect } from "react";
 
 /** The app-wide TV/Movie mode. Lives in the URL (shareable links, working
  *  back button, clean query keys) with localStorage only supplying the
