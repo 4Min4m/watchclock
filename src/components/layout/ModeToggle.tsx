@@ -52,7 +52,7 @@ export function ModeToggle() {
   };
 
   return (
-    <div className="flex w-full rounded-full border border-border bg-card p-1">
+    <div className="flex w-full min-w-0 rounded-full border border-border bg-card p-1">
       <ModeTab
         active={mode === "tv"}
         icon={<Tv className="h-3.5 w-3.5" />}
@@ -88,16 +88,22 @@ function ModeTab({
     <button
       type="button"
       onClick={onClick}
-      className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+      // min-w-0 + overflow-hidden are load-bearing: without them this flex
+      // child expands to fit its text and spills out of a narrow sidebar.
+      className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden rounded-full px-2 py-1.5 text-xs font-medium transition-all ${
         active
           ? "bg-primary/10 text-primary"
           : "text-muted-foreground hover:text-foreground"
       }`}
     >
-      {icon}
-      {label}
+      <span className="shrink-0">{icon}</span>
+      <span className="truncate">{label}</span>
       {count !== undefined && (
-        <span className={`text-[10px] ${active ? "text-primary/70" : "text-muted-foreground/70"}`}>
+        <span
+          className={`hidden shrink-0 text-[10px] tabular-nums lg:inline ${
+            active ? "text-primary/70" : "text-muted-foreground/70"
+          }`}
+        >
           {count.toLocaleString()}
         </span>
       )}
