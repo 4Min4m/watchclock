@@ -14,6 +14,29 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+async function healAvatar(user: User) {
+  const providerAvatar =
+    (user.user_metadata?.avatar_url as string | undefined) ??
+    (user.user_metadata?.picture as string | undefined);
+  if (!providerAvatar) return;
+
+  // Only fill when the stored avatar is missing — a single round trip, and
+  // it no-ops for the >99% of logins that already have one. RLS: the update
+  // policy is auth.uid() = id, which this satisfies (it's the user's own row).
+  const { data } = await supabase
+    .from("profiles")
+    .select("avatar_url")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (data && data.avatar_url == null) {
+    await supabase
+      .from("profiles")
+      .update({ avatar_url: providerAvatar })
+      .eq("id", user.id);
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,15 +50,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
-      setSentryUser(s?.user?.id ?? null); 
-          // Ghost-guest fix: signOut clears storage but doesn't navigate. On
-          // SIGNED_OUT we hard-reload to `/` so the auth guard re-runs cleanly
-          // and any component holding stale user state is discarded. Full
-          // reload > router navigate here — it also flushes React Query cache
-          // without needing to manually invalidateQueries(user_id) everywhere.
+      setSentryUser(s?.user?.id ?? null);
+      // Ghost-guest fix: signOut clears storage but doesn't navigate. On
+      // SIGNED_OUT we hard-reload to `/` so the auth guard re-runs cleanly
+      // and any component holding stale user state is discarded. Full
+      // reload > router navigate here — it also flushes React Query cache
+      // without needing to manually invalidateQueries(user_id) everywhere.
       if (event === "SIGNED_OUT") {
         window.location.href = "/";
-     }
+      }
+
+      // Avatar self-heal. Google signup has a race where the profile row is
+      // created before raw_user_meta_data is populated, leaving avatar_url
+      // NULL forever (handle_new_user runs once, on conflict do nothing).
+      // Here we top up a MISSING avatar from current provider metadata on
+      // every sign-in. Fill-only: never overwrites a custom avatar a user
+      // set themselves. .update() not .upsert() — profiles has no INSERT
+      // policy (the row already exists; the signup trigger owns creation).
+      if (event === "SIGNED_IN" && s?.user) {
+        void healAvatar(s.user);
+      }
     });
     return () => {
       mounted = false;
