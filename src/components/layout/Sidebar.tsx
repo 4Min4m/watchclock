@@ -1,8 +1,8 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState, getRouteApi } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   Rss, LayoutDashboard, CalendarDays, Tv, History, Bookmark,
-  Upload, Settings, LogOut, Menu, X, User,
+  Upload, Settings, LogOut, Menu, X, User, Film,
 } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,6 +13,8 @@ import { resolveAvatar } from "@/lib/avatars";
 import { UniversalSearch } from "@/components/layout/UniversalSearch";
 import { Logo } from "@/components/brand/Logo";
 import { ModeToggle } from "@/components/layout/ModeToggle";
+
+const appRoute = getRouteApi("/_app");
 
 const NAV = [
   { to: "/feed",      label: "Feed",      icon: Rss },
@@ -88,6 +90,17 @@ export function Sidebar() {
 
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { mode } = appRoute.useSearch();
+
+  // Only the Watchlist⟷Movies item swaps with mode — pointing "Watchlist" at
+  // the TV watchlist while in movie mode was the confusing seam. Everything
+  // else (Shows flips internally via ?mode) stays put.
+  const nav = NAV.map((item) =>
+    item.to === "/watchlist" && mode === "movie"
+      ? { to: "/movies" as const, label: "Movies", icon: Film }
+      : item,
+  );
+
   const { user, signOut } = useAuth();
 
   const profile = useQuery({
@@ -144,7 +157,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex-1 space-y-1">
-        {NAV.map((item) => {
+        {nav.map((item) => {
           const active =
             pathname === item.to || pathname.startsWith(item.to + "/");
           const Icon = item.icon;
