@@ -1,23 +1,23 @@
 import { createFileRoute, Link, getRouteApi } from "@tanstack/react-router";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Check, Loader2, Play, Sparkles, Upload, Tv, Film, Clock } from "lucide-react";
 import { useState } from "react";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow, parseISO } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
-import { ShowCard } from "@/components/media/ShowCard";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/layout/PageHeader";
-import type { Show, UpNextRow, LibraryRow, MovieCollectionItem } from "@/lib/types";
+import { StatsStrip } from "@/components/dashboard/StatsStrip";
+import type { UpNextRow, MovieCollectionItem, Show } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 import { fetchMovieCollection } from "@/lib/movieCollection";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
 
-// The mode lives on the _app layout's validated search params (step 2).
+// The mode lives on the _app layout's validated search params.
 const appRoute = getRouteApi("/_app");
 
 export const Route = createFileRoute("/_app/dashboard")({
@@ -26,7 +26,10 @@ export const Route = createFileRoute("/_app/dashboard")({
   component: Dashboard,
 });
 
-const LIBRARY_PAGE_SIZE = 18;
+const UP_NEXT_COLLAPSED = 6;
+const MOVIE_WATCH_NEXT = 6;
+const MOVIE_RECENT = 10;
+const TV_RECENT = 10;
 
 /**
  * Fetch the caller's profile for the greeting. Falls back to the email
@@ -50,12 +53,6 @@ function useProfile(userId?: string) {
   });
 }
 
-const UP_NEXT_COLLAPSED = 6;
-const MOVIE_WATCH_NEXT = 6;
-const MOVIE_RECENT = 10;
-const MOVIE_GRID = 18;
-
-/** TV rails are gated behind mode==='tv' so movie mode fires zero unused RPCs. */
 function useUpNext(userId: string | undefined, enabled: boolean) {
   return useQuery({
     enabled: !!userId && enabled,
@@ -71,44 +68,46 @@ function useUpNext(userId: string | undefined, enabled: boolean) {
 }
 
 /**
- * Library pagination — TRUE offset pagination via useInfiniteQuery.
- *
- * The previous version grew p_limit on each click (page * 18) at offset 0.
- * That re-fetched the entire library on every load-more AND collided with
- * the SQL cap (least(p_limit, 60)), which is why "Load 18 more" appeared to
- * freeze at exactly 60 rows: the server kept returning the same 60 and the
- * React state never changed.
- *
- * Now we request one page at a time with a moving offset and accumulate
- * pages in-cache — the cost per click is constant regardless of library
- * size, and the (raised) SQL cap of 200 only bounds each individual page.
+ * Recently-watched TV, for the rail that replaced the redundant library grid.
+ * user_watch_history has NO show_id — reach the show through episodes (schema
+ * invariant), and !inner + the type filter keep movie watches out (PostgREST
+ * embed filters are advisory without !inner).
  */
-function useLibrary(userId: string | undefined, enabled: boolean) {
-  return useInfiniteQuery({
+interface RecentTvRow {
+  id: number;
+  watched_at: string;
+  episodes: {
+    season_number: number;
+    episode_number: number;
+    shows: { id: number; name: string; poster_path: string | null } | null;
+  } | null;
+}
+
+function useRecentTv(userId: string | undefined, enabled: boolean) {
+  return useQuery({
     enabled: !!userId && enabled,
-    queryKey: ["library", userId],
-    initialPageParam: 0,
-    queryFn: async ({ pageParam }) => {
-      const { data, error } = await supabase.rpc("get_library", {
-        p_limit: LIBRARY_PAGE_SIZE,
-        p_offset: pageParam,
-      });
+    queryKey: ["recent-tv", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("user_watch_history")
+        .select(
+          "id, watched_at, episodes!inner ( season_number, episode_number, shows!inner ( id, name, poster_path ) )",
+        )
+        .eq("user_id", userId!)
+        .eq("episodes.shows.type", "tv")
+        .order("watched_at", { ascending: false })
+        .limit(TV_RECENT);
       if (error) throw error;
-      return (data ?? []) as LibraryRow[];
-    },
-    getNextPageParam: (lastPage, allPages) => {
-      const total = lastPage[0]?.total_shows ?? 0;
-      const loaded = allPages.reduce((n, p) => n + p.length, 0);
-      return loaded < total ? loaded : undefined;
+      return (data ?? []) as unknown as RecentTvRow[];
     },
   });
 }
 
 /**
- * Movie mode's single data source — the SAME query key and fetcher as the
- * /movies page, so the dashboard and collection share one cache entry and
- * every existing invalidation refreshes both. All three rails derive from
- * this client-side; zero additional RPCs.
+ * Movie mode's single data source — SAME query key and fetcher as the /movies
+ * page, so the dashboard and collection share one cache entry and every
+ * existing invalidation refreshes both. All rails derive from this
+ * client-side; zero additional RPCs.
  */
 function useMovieCollection(userId: string | undefined, enabled: boolean) {
   return useQuery({
@@ -116,10 +115,6 @@ function useMovieCollection(userId: string | undefined, enabled: boolean) {
     queryKey: ["movie-collection", userId],
     queryFn: () => fetchMovieCollection(),
   });
-}
-
-function libraryRowToShow(row: LibraryRow): Show {
-  return { id: row.show_id, name: row.show_name, poster_path: row.poster_path };
 }
 
 function movieItemToShow(it: MovieCollectionItem): Show {
@@ -165,7 +160,7 @@ function Dashboard() {
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">
             {isMovies
               ? "Your movie collection — what's waiting, what you've seen, all in one place."
-              : "Pick up where you left off, discover new stories, and keep your library in sync."}
+              : "Pick up where you left off and keep your library in sync."}
           </p>
         </div>
         <Button asChild variant="outline">
@@ -174,28 +169,24 @@ function Dashboard() {
         </Button>
       </motion.header>
 
+      <StatsStrip userId={user?.id} mode={mode} />
+
       {isMovies ? <MovieSections userId={user?.id} /> : <TvSections userId={user?.id} />}
     </div>
   );
 }
 
-/* ------------------------------ TV (unchanged) ----------------------------- */
+/* ---------------------------------- TV ------------------------------------- */
 
 function TvSections({ userId }: { userId?: string }) {
   const upNext = useUpNext(userId, true);
-  const library = useLibrary(userId, true);
+  const recent = useRecentTv(userId, true);
 
   const [upNextExpanded, setUpNextExpanded] = useState(false);
   const upNextAll = upNext.data ?? [];
   const upNextVisible = upNextExpanded ? upNextAll : upNextAll.slice(0, UP_NEXT_COLLAPSED);
 
-  const libraryRows = library.data?.pages.flat() ?? [];
-  const totalShows =
-    library.data?.pages.at(-1)?.[0]?.total_shows ??
-    library.data?.pages[0]?.[0]?.total_shows ??
-    0;
-  const shownShows = libraryRows.length;
-  const nextBatch = Math.min(LIBRARY_PAGE_SIZE, Math.max(0, Number(totalShows) - shownShows));
+  const recentRows = (recent.data ?? []).filter((r) => r.episodes?.shows);
 
   return (
     <>
@@ -237,45 +228,42 @@ function TvSections({ userId }: { userId?: string }) {
         )}
       </section>
 
-      <section>
-        <SectionHeader
-          title="Your shows"
-          subtitle="Everything in your library"
-          icon={<Tv className="h-4 w-4" />}
-        />
-        {library.isLoading ? (
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
-            ))}
-          </div>
-        ) : libraryRows.length > 0 ? (
-          <>
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-              {libraryRows.map((row, i) => (
-                <ShowCard key={row.show_id} show={libraryRowToShow(row)} index={i} />
-              ))}
-            </div>
-            <div className="mt-8 flex flex-col items-center gap-2">
-              <div className="text-xs text-muted-foreground">
-                Showing {shownShows} of {totalShows} shows
-              </div>
-              {library.hasNextPage && (
-                <Button
-                  variant="outline"
-                  onClick={() => library.fetchNextPage()}
-                  disabled={library.isFetchingNextPage}
+      {/* Recently watched — replaces the old "Your shows" grid, which just
+          duplicated the Watchlist. Momentum, not a second library. */}
+      {recentRows.length > 0 && (
+        <section>
+          <SectionHeader
+            title="Recently watched"
+            subtitle="Your latest episodes"
+            icon={<Clock className="h-4 w-4" />}
+          />
+          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
+            {recentRows.map((r) => {
+              const s = r.episodes!.shows!;
+              const ep = r.episodes!;
+              return (
+                <Link
+                  key={r.id}
+                  to="/shows/$slug"
+                  params={{ slug: showSlug({ id: s.id, name: s.name }) }}
+                  className="w-36 shrink-0 snap-start"
                 >
-                  {library.isFetchingNextPage ? (
-                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                  ) : null}
-                  Load {nextBatch} more
-                </Button>
-              )}
-            </div>
-          </>
-        ) : null}
-      </section>
+                  <PosterImage
+                    path={s.poster_path}
+                    alt={s.name}
+                    className="aspect-[2/3] w-full rounded-xl border border-border transition-all hover:border-primary/40"
+                  />
+                  <div className="mt-2 truncate text-xs font-medium">{s.name}</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    S{ep.season_number}·E{ep.episode_number} ·{" "}
+                    {formatDistanceToNow(parseISO(r.watched_at), { addSuffix: true })}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </>
   );
 }
@@ -286,14 +274,11 @@ function MovieSections({ userId }: { userId?: string }) {
   const collection = useMovieCollection(userId, true);
   const items = collection.data ?? [];
 
-  // Rails derived client-side from the one shared dataset. The RPC returns
-  // added_at DESC, so "unwatched" is already most-recently-added first.
   const watchNext = items.filter((i) => i.segment === "unwatched").slice(0, MOVIE_WATCH_NEXT);
   const recentlyWatched = items
     .filter((i) => i.segment === "watched" && i.last_watched_at)
     .sort((a, b) => b.last_watched_at!.localeCompare(a.last_watched_at!))
     .slice(0, MOVIE_RECENT);
-  const grid = items.slice(0, MOVIE_GRID);
 
   if (collection.isLoading) {
     return (
@@ -357,27 +342,15 @@ function MovieSections({ userId }: { userId?: string }) {
         </section>
       )}
 
-      <section>
-        <SectionHeader
-          title="Your movies"
-          subtitle="Everything in your collection"
-          icon={<Film className="h-4 w-4" />}
-        />
-        <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-          {grid.map((it, i) => (
-            <ShowCard key={it.item_id} show={movieItemToShow(it)} index={i} />
-          ))}
+      {/* No inline grid — /movies IS the full collection view, already cached. */}
+      <div className="flex flex-col items-center gap-2">
+        <div className="text-xs text-muted-foreground">
+          {items.length} movies in your collection
         </div>
-        <div className="mt-8 flex flex-col items-center gap-2">
-          <div className="text-xs text-muted-foreground">
-            Showing {grid.length} of {items.length} movies
-          </div>
-          <Button variant="outline" asChild>
-            {/* No load-more here — /movies IS the full view, already cached. */}
-            <Link to="/movies">View your whole collection</Link>
-          </Button>
-        </div>
-      </section>
+        <Button variant="outline" asChild>
+          <Link to="/movies">View your whole collection</Link>
+        </Button>
+      </div>
     </>
   );
 }
@@ -470,14 +443,14 @@ function MovieWatchNextCard({ item, index }: { item: MovieCollectionItem; index:
 }
 
 /** One invalidation set for movie watch mutations, matching the detail page's
- *  keys so every surface (dashboard, /movies, detail, stats) refreshes. */
+ *  keys so every surface (dashboard, /movies, detail, history, stats) refreshes. */
 function invalidateMovieData(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["movie-collection"] });
   qc.invalidateQueries({ queryKey: ["movie-watches"] });
   qc.invalidateQueries({ queryKey: ["watchlist-entry"] });
   qc.invalidateQueries({ queryKey: ["watchlist"] });
   qc.invalidateQueries({ queryKey: ["history"] });
-  qc.invalidateQueries({ queryKey: ["user-stats"] });
+  qc.invalidateQueries({ queryKey: ["profile-stats"] });
 }
 
 function UpNextCard({ item, index }: { item: UpNextRow; index: number }) {
@@ -503,9 +476,10 @@ function UpNextCard({ item, index }: { item: UpNextRow; index: number }) {
     onSuccess: () => {
       toast.success(`Logged ${item.show_name} ${epCode}`);
       qc.invalidateQueries({ queryKey: ["up-next"] });
-      qc.invalidateQueries({ queryKey: ["library"] });
+      qc.invalidateQueries({ queryKey: ["recent-tv"] });
       qc.invalidateQueries({ queryKey: ["history"] });
       qc.invalidateQueries({ queryKey: ["watchlist"] });
+      qc.invalidateQueries({ queryKey: ["profile-stats"] });
     },
     onError: (e) => toast.error((e as Error).message),
   });
