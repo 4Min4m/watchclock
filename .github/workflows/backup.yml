@@ -11,12 +11,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install pg_dump 17 and age
+      - name: Install age and build dependencies
         run: |
-          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-17 age
+          sudo apt-get install -y -qq age wget build-essential libreadline-dev zlib1g-dev flex bison
+
+      - name: Install PostgreSQL 17 client from source
+        run: |
+          # Download PostgreSQL 17 source
+          wget --quiet https://ftp.postgresql.org/pub/source/v17.0/postgresql-17.0.tar.gz
+          tar -xzf postgresql-17.0.tar.gz
+          cd postgresql-17.0
+          
+          # Configure and build only the client tools
+          ./configure --without-readline --without-zlib --prefix=/usr/local/pg17 --with-openssl
+          make -j$(nproc) world-bin > /dev/null 2>&1
+          sudo make install-world-bin > /dev/null 2>&1
+          
+          # Create symlinks for pg_dump and pg_restore
+          sudo ln -sf /usr/local/pg17/bin/pg_dump /usr/local/bin/pg_dump
+          sudo ln -sf /usr/local/pg17/bin/pg_restore /usr/local/bin/pg_restore
+          sudo ln -sf /usr/local/pg17/bin/psql /usr/local/bin/psql
+          
+          cd ..
+          rm -rf postgresql-17.0*
+          
+          # Verify version
+          pg_dump --version
 
       - name: Create encrypted backup
         id: dump
