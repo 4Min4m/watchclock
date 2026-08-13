@@ -1,0 +1,64 @@
+name: Database Backup
+
+on:
+  schedule:
+    - cron: "0 3 * * *"        # daily 03:00 UTC
+  workflow_dispatch: {}         # manual trigger
+
+# The PAT now carries the write auth, so we can drop contents:write
+# Keeping it clean with minimal permissions (none needed at repo level)
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Postgres 16 client to match production's major version
+      - name: Install pg_dump 16 and age
+        run: |
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16 age
+
+      - name: Create encrypted backup
+        id: dump
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          FILE="$(bash scripts/backup.sh | tail -n1)"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "tag=backup-$(date -u +%Y-%m-%dT%H-%M-%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to backup repo (second account)
+        env:
+          # PAT for the backup account, scoped to watchclock-backups only
+          GH_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          # ── JohnnyBlazeAKAghostRider's backup repo ──
+          BACKUP_REPO: JohnnyBlazeAKAghostRider/watchclock-backups
+        run: |
+          gh release create "${{ steps.dump.outputs.tag }}" \
+            "${{ steps.dump.outputs.file }}" \
+            --repo "$BACKUP_REPO" \
+            --title "DB backup ${{ steps.dump.outputs.tag }}" \
+            --notes "Automated encrypted database backup." \
+            --latest=false
+
+      - name: Prune old backups (keep 30)
+        env:
+          GH_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_REPO: JohnnyBlazeAKAghostRider/watchclock-backups
+        run: |
+          gh release list --repo "$BACKUP_REPO" --limit 200 \
+            | awk '/backup-/ {print $1}' \
+            | tail -n +31 \
+            | while read -r tag; do
+                echo "Deleting old backup: $tag"
+                gh release delete "$tag" --repo "$BACKUP_REPO" --yes --cleanup-tag
+              done
+
+      - name: Notify on failure
+        if: failure()
+        run: echo "::error::Database backup FAILED — investigate before the next scheduled run."
