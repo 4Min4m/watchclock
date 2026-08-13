@@ -10,7 +10,7 @@ set -euo pipefail
 STAMP="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
 OUT="watchclock-${STAMP}.dump.gz.age"
 
-echo "Dumping database…"
+echo "Dumping database…" >&2
 # -Fc custom format (restorable selectively), --clean --if-exists so restore
 # drops-then-recreates. Dumps ALL schemas including auth — that's why we encrypt.
 pg_dump "$DATABASE_URL" --clean --if-exists --quote-all-identifiers -Fc \
@@ -18,5 +18,5 @@ pg_dump "$DATABASE_URL" --clean --if-exists --quote-all-identifiers -Fc \
   | age -r "$AGE_PUBLIC_KEY" -o "$OUT"
 
 SIZE="$(du -h "$OUT" | cut -f1)"
-echo "Wrote ${OUT} (${SIZE})"
+echo "Wrote ${OUT} (${SIZE})" >&2
 echo "$OUT"   # last line = filename, for the workflow to pick up
