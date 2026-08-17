@@ -19,7 +19,6 @@ export const Route = createFileRoute("/privacy")({
 
 // Last substantive update to this policy. Bump when the content changes.
 const LAST_UPDATED = "August 2026";
-
 const CONTACT_EMAIL = "watchclockapp@gmail.com";
 
 function PrivacyPage() {
@@ -44,8 +43,7 @@ function PrivacyPage() {
               Watch'Clock ("we", "the app") is a TV and movie tracking service. This
               policy explains, in plain terms, what data we hold, why, who we share it
               with, and the rights you have over it. We've tried to keep it honest and
-              free of boilerplate — it describes what the app actually does, nothing
-              more.
+              free of boilerplate — it describes what the app actually does, nothing more.
             </p>
           </section>
 
@@ -53,13 +51,10 @@ function PrivacyPage() {
             <p>
               Watch'Clock is an independent project. For any privacy question, or to
               exercise any of the rights described below, contact us at{" "}
-              
-                href={`mailto:${CONTACT_EMAIL}`}
-                className="text-primary underline underline-offset-2"
-              >
+              <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-2">
                 {CONTACT_EMAIL}
-              </a>
-              . We'll respond within a reasonable time.
+              </a>{" "}
+              and we'll respond within a reasonable time.
             </p>
           </Section>
 
@@ -80,8 +75,7 @@ function PrivacyPage() {
               <li>
                 <strong className="text-foreground">Imported data.</strong> If you import a
                 backup from another service (such as a TV Time export), we process that
-                file to rebuild your library. The file itself is not retained after
-                import.
+                file to rebuild your library. The file itself is not retained after import.
               </li>
               <li>
                 <strong className="text-foreground">Technical data.</strong> When something
@@ -130,8 +124,8 @@ function PrivacyPage() {
               </li>
               <li>
                 <strong className="text-foreground">TMDB</strong> — supplies show and movie
-                metadata (posters, descriptions). Requests to TMDB are made by our servers,
-                so your identity is never shared with them.
+                metadata. Requests to TMDB are made by our servers, so your identity is
+                never shared with them.
               </li>
               <li>
                 <strong className="text-foreground">GitHub</strong> — stores encrypted
@@ -158,10 +152,7 @@ function PrivacyPage() {
               </li>
               <li>
                 For access to a copy of your data, or any other request, email us at{" "}
-                
-                  href={`mailto:${CONTACT_EMAIL}`}
-                  className="text-primary underline underline-offset-2"
-                >
+                <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-2">
                   {CONTACT_EMAIL}
                 </a>
                 .
