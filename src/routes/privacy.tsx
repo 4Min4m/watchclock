@@ -20,8 +20,7 @@ export const Route = createFileRoute("/privacy")({
 // Last substantive update to this policy. Bump when the content changes.
 const LAST_UPDATED = "August 2026";
 
-// ── Replace this with your real contact address once created. ──
-const CONTACT_EMAIL = "watchclockteam@gmail.com";
+const CONTACT_EMAIL = "watchclockapp@gmail.com";
 
 function PrivacyPage() {
   return (
