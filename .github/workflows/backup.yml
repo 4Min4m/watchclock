@@ -68,8 +68,8 @@ jobs:
           BACKUP_REPO: JohnnyBlazeAKAghostRider/watchclock-backups
         run: |
           gh release list --repo "$BACKUP_REPO" --limit 200 \
-            | awk '/backup-/ {print $1}' \
-            | tail -n +31 \
+            --json tagName,publishedAt \
+            --jq 'sort_by(.publishedAt) | reverse | .[30:] | .[].tagName' \
             | while read -r tag; do
                 echo "Deleting old backup: $tag"
                 gh release delete "$tag" --repo "$BACKUP_REPO" --yes --cleanup-tag
