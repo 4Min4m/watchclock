@@ -3,5 +3,8 @@
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
     "fflate": "npm:fflate@0.8.2",
     "csv-parse": "npm:csv-parse@5"
+  },
+  "tasks": {
+    "test": "deno test --allow-read lib/"
   }
 }

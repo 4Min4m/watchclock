@@ -89,6 +89,22 @@ Deno.serve(async (req) => {
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
 
+  // Rate limit: 5 import attempts/hour/user. The concurrency guard below
+  // already stops two imports running at once; this stops rapid repeated
+  // attempts (e.g. retrying a broken upload in a tight loop) from chewing
+  // through server time and TMDB enrichment quota.
+  const { data: allowed, error: rlError } = await admin.rpc("check_rate_limit", {
+    p_user_id: user.id,
+    p_bucket: "import-tvtime",
+    p_max: 5,
+    p_window_seconds: 3600,
+  });
+  if (rlError) {
+    console.error("Rate limit check failed:", rlError.message);
+  } else if (!allowed) {
+    return json({ error: "Too many import attempts. Please wait a while before trying again." }, 429);
+  }
+
   const { data: activeJob } = await admin
     .from("import_jobs")
     .select("id")

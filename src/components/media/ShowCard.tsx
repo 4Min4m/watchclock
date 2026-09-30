@@ -21,7 +21,7 @@ export function ShowCard({ show, index = 0 }: Props) {
         params={{ slug: showSlug(show) }}
         className="group block"
       >
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-card)] transition-all duration-300 hover:border-primary/40 hover:bg-[color:var(--surface-elevated)]">
+        <div className="overflow-hidden rounded-xl border border-border bg-card transition-all duration-300 hover:border-primary/40 hover:bg-[color:var(--surface-elevated)]">
           <PosterImage
             path={show.poster_path}
             alt={show.name}

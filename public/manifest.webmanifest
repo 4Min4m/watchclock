@@ -1,0 +1,25 @@
+{
+  "name": "Watch'Clock — Your cinematic TV companion",
+  "short_name": "Watch'Clock",
+  "description": "Track TV shows and movies, never miss a premiere, and pick up exactly where you left off.",
+  "start_url": "/dashboard",
+  "id": "/dashboard",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

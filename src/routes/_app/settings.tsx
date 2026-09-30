@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -117,6 +118,7 @@ function SettingsPage() {
           </Button>
         </section>
         <ChangePassword isOAuthOnly={isOAuthOnly} />
+        <NotificationSettings />
         <DangerZone />
       </motion.div>
     </div>
@@ -229,6 +231,68 @@ function ChangePassword({ isOAuthOnly }: { isOAuthOnly: boolean }) {
     </section>
   );
 }
+/**
+ * Premiere email notifications — a single opt-in flag on profiles, read and
+ * flipped by the notify-premieres Edge Function's daily cron. Saves
+ * immediately on toggle (no separate "Save" button) — a boolean preference
+ * doesn't need a confirmation step the way the profile text fields do.
+ */
+function NotificationSettings() {
+  const { user } = useAuth();
+  const [notifyPremieres, setNotifyPremieres] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from("profiles")
+      .select("notify_premieres")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        setNotifyPremieres(!!data?.notify_premieres);
+        setLoaded(true);
+      });
+  }, [user]);
+
+  async function toggle(checked: boolean) {
+    if (!user) return;
+    setNotifyPremieres(checked); // optimistic — a settings toggle should feel instant
+    setSaving(true);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ notify_premieres: checked })
+      .eq("id", user.id);
+    setSaving(false);
+    if (error) {
+      setNotifyPremieres(!checked); // revert on failure
+      toast.error(error.message);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-4 text-base font-semibold">Notifications</h2>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Label htmlFor="notify-premieres">Premiere emails</Label>
+          <p className="mt-1 text-sm text-muted-foreground">
+            A short email whenever a show on your watchlist has a new
+            episode airing tomorrow.
+          </p>
+        </div>
+        <Switch
+          id="notify-premieres"
+          checked={notifyPremieres}
+          disabled={!loaded || saving}
+          onCheckedChange={toggle}
+        />
+      </div>
+    </section>
+  );
+}
+
 /**
  * Account deletion. The actual delete runs in the `delete-account` Edge
  * Function, because removing an auth.users row requires the SERVICE ROLE key —

@@ -17,6 +17,20 @@ export interface Show {
   runtime_min?: number | null;
   needs_enrichment?: boolean;
   enrichment_attempts?: number;
+  vote_average?: number | null;
+  tagline?: string | null;
+  networks?: string[] | null;
+  created_by?: string[] | null;
+  director?: string | null;
+  cast_members?: CastMember[] | null;
+  awards_summary?: string | null;
+  external_ratings?: { imdb?: string; rotten_tomatoes?: string; metacritic?: string } | null;
+}
+
+export interface CastMember {
+  name: string;
+  character: string;
+  profile_path: string | null;
 }
 
 export interface Season {
@@ -238,6 +252,15 @@ export interface ProfileRow {
   display_name: string | null;
   bio: string | null;
   avatar_url: string | null;
+}
+
+export interface FollowListEntry {
+  user_id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  followed_at: string;
+  is_followed_by_viewer: boolean;
 }
 
 

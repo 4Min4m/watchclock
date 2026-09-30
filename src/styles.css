@@ -12,6 +12,15 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+
+  /* ── Type families (redesign) ─────────────────────────────────────────
+     Manrope is the app + body UI font everywhere; JetBrains Mono is used
+     for numerals, episode codes, dates, counts and eyebrow labels.
+     Instrument Serif (marketing display) is applied via the `font-display`
+     utility on public routes only. */
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -45,68 +54,93 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  
-  /* نگاشت متغیرهای اختصاصی کلود */
+
+  /* Legacy Claude-era aliases (kept so existing components keep resolving
+     while screens migrate to the tokens below). */
   --color-surface-0: var(--background);
   --color-surface-1: var(--surface);
   --color-surface-2: var(--surface-elevated);
-  --color-surface-3: oklch(0.30 0 0);
+  --color-surface-3: var(--border-strong);
   --color-tungsten: var(--primary);
+
+  /* ── Redesign tokens (see design handoff §"Design tokens") ─────────────
+     Exposed as utilities: bg-surface, text-faint-foreground,
+     border-border-control, etc. */
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-faint-2: var(--faint-2);
+  --color-border-hairline: var(--border-hairline);
+  --color-border-control: var(--border-control);
+  --color-border-strong: var(--border-strong);
+  --color-progress-track: var(--progress-track);
+  --color-progress-fill: var(--progress-fill);
+  --color-destructive-border: var(--destructive-border);
+  --color-destructive-surface-border: var(--destructive-surface-border);
 }
 
 :root {
   color-scheme: dark;
   --radius: 0.875rem;
 
-  /* Watch'Clock cinematic dark palette */
-  --background: oklch(0.18 0 0);       /* #121212 */
-  --foreground: oklch(0.96 0 0);
-  --surface: oklch(0.225 0 0);          /* #1D1D1D resting card */
-  --surface-elevated: oklch(0.26 0 0); /* #242424 hovered card */
-  --surface-glass: oklch(0.225 0 0 / 0.6);
+  /* ── Watch'Clock redesign palette — cooler & darker, amber unchanged ──
+     Values are final per the design handoff. Amber (--primary) is reserved
+     for the primary action, the active nav indicator, "today" in calendars,
+     and the logo mark/apostrophe — NOT progress fills, codes, or washes. */
+  --background: #0E0E10;
+  --foreground: #E9E9EA;
+  --surface: #15151A;           /* recessed blocks: agenda items, stat tiles */
+  --surface-elevated: #1C1C21;  /* active nav row, active segment, hover */
+  --surface-glass: #15151A99;
 
   --card: var(--surface);
-  --card-foreground: oklch(0.96 0 0);
+  --card-foreground: var(--foreground);
   --popover: var(--surface-elevated);
-  --popover-foreground: oklch(0.96 0 0);
+  --popover-foreground: var(--foreground);
 
-  /* Tungsten Amber accent */
-  --primary: oklch(0.77 0.12 78);       /* #d9a954 */
-  --primary-foreground: oklch(0.15 0.01 60);
-  --primary-glow: oklch(0.82 0.13 82);
+  /* Tungsten Amber accent (unchanged hue, now #D9A954 exact) */
+  --primary: #D9A954;
+  --primary-foreground: #1A1408;
+  --primary-glow: #E3B765;
 
-  --secondary: oklch(0.27 0 0);
-  --secondary-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.24 0 0);
-  --muted-foreground: oklch(0.66 0.005 260);
-  --accent: oklch(0.77 0.12 78);
-  --accent-foreground: oklch(0.15 0.01 60);
-  --destructive: oklch(0.62 0.22 25);
-  --destructive-foreground: oklch(0.98 0 0);
+  --secondary: var(--surface-elevated);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface);
+  --muted-foreground: #9A9AA1;
+  --faint-foreground: #6D6D74;  /* metadata, mono labels, disabled */
+  --faint-2: #4E4E56;           /* chevrons, empty-state dashes */
+  --accent: var(--surface-elevated);
+  --accent-foreground: var(--foreground);
 
-  --border: oklch(1 0 0 / 0.08);
-  --input: oklch(1 0 0 / 0.10);
-  --ring: oklch(0.77 0.12 78);
+  --destructive: #E2756A;
+  --destructive-foreground: #1A1408;
+  --destructive-border: #6B2F2A;
+  --destructive-surface-border: #3A2020;
 
-  --chart-1: oklch(0.77 0.12 78);
-  --chart-2: oklch(0.7 0.15 200);
-  --chart-3: oklch(0.65 0.2 320);
-  --chart-4: oklch(0.75 0.18 145);
-  --chart-5: oklch(0.7 0.2 25);
+  --border: #1E1E23;            /* structural dividers (rails, section rules) */
+  --border-hairline: #1A1A1E;   /* row dividers inside lists */
+  --border-control: #26262C;    /* inputs, secondary buttons, chips */
+  --border-strong: #2A2A30;     /* frame edges, poster edges */
+  --input: var(--border-control);
+  --ring: var(--primary);
 
-  --sidebar: oklch(0.16 0 0);
-  --sidebar-foreground: oklch(0.9 0 0);
-  --sidebar-primary: oklch(0.77 0.12 78);
-  --sidebar-primary-foreground: oklch(0.15 0.01 60);
-  --sidebar-accent: oklch(0.24 0 0);
-  --sidebar-accent-foreground: oklch(0.96 0 0);
-  --sidebar-border: oklch(1 0 0 / 0.06);
-  --sidebar-ring: oklch(0.77 0.12 78);
+  --progress-track: #23232A;
+  --progress-fill: #6D6D74;     /* neutral, NOT amber */
 
-  --gradient-amber: linear-gradient(135deg, oklch(0.82 0.13 82), oklch(0.72 0.14 65));
-  --gradient-radial-amber: radial-gradient(circle at 30% 20%, oklch(0.77 0.12 78 / 0.25), transparent 60%);
-  --shadow-glow: 0 20px 60px -20px oklch(0.77 0.12 78 / 0.4);
-  --shadow-card: 0 20px 40px -20px oklch(0 0 0 / 0.6);
+  --chart-1: var(--primary);
+  --chart-2: #6EA8C7;
+  --chart-3: #9A7BC0;
+  --chart-4: #7FB894;
+  --chart-5: #C77F6E;
+
+  --sidebar: #0E0E10;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--surface-elevated);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
 }
 
 .dark {
@@ -121,43 +155,71 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    /* Belt-and-suspenders: if any element anywhere ever overflows its
+       container horizontally, this stops it from widening the whole page
+       (which is what breaks position:sticky/fixed math on mobile browsers)
+       instead of just clipping the one offending element. */
+    overflow-x: hidden;
   }
 
   html, body, #root {
     min-height: 100vh;
   }
 
+  /* Redesign: pretty-wrap body copy, balance marketing headlines. */
+  p {
+    text-wrap: pretty;
+  }
+
   ::selection {
-    background: oklch(0.77 0.12 78 / 0.35);
+    background: #D9A95459;
     color: var(--color-foreground);
   }
+}
+
+/* Marketing display serif — public routes only (Home, Discover, About,
+   Sign in). Load Instrument Serif via the per-route <link> in those routes. */
+@utility font-display {
+  font-family: "Instrument Serif", ui-serif, Georgia, serif;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+
+/* Mono utility for episode codes, counts, dates, eyebrow labels. */
+@utility font-mono-labels {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum";
 }
 
 @utility glass {
   background: color-mix(in oklab, var(--surface) 65%, transparent);
   backdrop-filter: blur(20px) saturate(140%);
-  border: 1px solid color-mix(in oklab, white 8%, transparent);
+  border: 1px solid var(--border);
 }
 
 @utility poster-hover {
-  filter: saturate(0.8);
-  transition: filter 400ms ease, transform 400ms ease;
+  filter: saturate(0.9);
+  transition: filter 200ms ease, transform 200ms ease;
   &:hover {
-    filter: saturate(1.15);
-    transform: translateY(-4px);
+    filter: saturate(1.1);
+    transform: translateY(-2px);
   }
-}
-
-@utility amber-glow {
-  box-shadow: var(--shadow-glow);
 }
 
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
   }
 }
 

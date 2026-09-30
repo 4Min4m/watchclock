@@ -9,11 +9,13 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
@@ -30,6 +32,11 @@ import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppShowsIndexRouteImport } from './routes/_app/shows.index'
 import { Route as AppShowsSlugRouteImport } from './routes/_app/shows.$slug'
 
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -52,6 +59,11 @@ const AppRoute = AppRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UUsernameRoute = UUsernameRouteImport.update({
+  id: '/u/$username',
+  path: '/u/$username',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
@@ -135,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
@@ -148,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/watchlist': typeof AppWatchlistRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
+  '/u/$username': typeof UUsernameRoute
   '/shows/$slug': typeof AppShowsSlugRoute
   '/shows/': typeof AppShowsIndexRoute
 }
@@ -156,6 +170,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
@@ -168,6 +183,7 @@ export interface FileRoutesByTo {
   '/watchlist': typeof AppWatchlistRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
+  '/u/$username': typeof UUsernameRoute
   '/shows/$slug': typeof AppShowsSlugRoute
   '/shows': typeof AppShowsIndexRoute
 }
@@ -178,6 +194,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/discover': typeof DiscoverRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -191,6 +208,7 @@ export interface FileRoutesById {
   '/_app/watchlist': typeof AppWatchlistRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
+  '/u/$username': typeof UUsernameRoute
   '/_app/shows/$slug': typeof AppShowsSlugRoute
   '/_app/shows/': typeof AppShowsIndexRoute
 }
@@ -201,6 +219,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/discover'
     | '/login'
+    | '/privacy'
     | '/admin'
     | '/calendar'
     | '/dashboard'
@@ -214,6 +233,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/auth/callback'
     | '/auth/reset-password'
+    | '/u/$username'
     | '/shows/$slug'
     | '/shows/'
   fileRoutesByTo: FileRoutesByTo
@@ -222,6 +242,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/discover'
     | '/login'
+    | '/privacy'
     | '/admin'
     | '/calendar'
     | '/dashboard'
@@ -234,6 +255,7 @@ export interface FileRouteTypes {
     | '/watchlist'
     | '/auth/callback'
     | '/auth/reset-password'
+    | '/u/$username'
     | '/shows/$slug'
     | '/shows'
   id:
@@ -243,6 +265,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/discover'
     | '/login'
+    | '/privacy'
     | '/_app/admin'
     | '/_app/calendar'
     | '/_app/dashboard'
@@ -256,6 +279,7 @@ export interface FileRouteTypes {
     | '/_app/watchlist'
     | '/auth/callback'
     | '/auth/reset-password'
+    | '/u/$username'
     | '/_app/shows/$slug'
     | '/_app/shows/'
   fileRoutesById: FileRoutesById
@@ -266,12 +290,21 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   DiscoverRoute: typeof DiscoverRoute
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
+  UUsernameRoute: typeof UUsernameRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -305,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$username': {
+      id: '/u/$username'
+      path: '/u/$username'
+      fullPath: '/u/$username'
+      preLoaderRoute: typeof UUsernameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/reset-password': {
@@ -465,8 +505,10 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   DiscoverRoute: DiscoverRoute,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,
+  UUsernameRoute: UUsernameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

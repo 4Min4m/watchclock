@@ -99,7 +99,7 @@ export function SiteHeader() {
               >
                 Sign in
               </Link>
-              <Button asChild size="sm" className="h-10 rounded-full px-5 font-medium amber-glow">
+              <Button asChild size="sm" className="h-10 rounded-full px-5 font-medium">
                 <Link to="/login">Get Started</Link>
               </Button>
             </>

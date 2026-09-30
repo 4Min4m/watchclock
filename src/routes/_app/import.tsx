@@ -11,6 +11,7 @@ import { supabase, functionUrl, SUPABASE_ANON_KEY } from "@/lib/supabase";
 import type { ImportJob } from "@/lib/types";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
+import { track } from "@/lib/analytics";
 
 export const Route = createFileRoute("/_app/import")({
   ssr: false,
@@ -107,6 +108,11 @@ function ImportPage() {
           ? `Imported ${j.watches_imported.toLocaleString()} watch events`
           : `Imported with ${j.rows_failed} unmatched rows — review them later`,
       );
+      track("import_completed", {
+        status: j.status,
+        watches_imported: j.watches_imported,
+        rows_failed: j.rows_failed,
+      });
       qc.invalidateQueries({ queryKey: ["up-next"] });
       qc.invalidateQueries({ queryKey: ["library"] });
       qc.invalidateQueries({ queryKey: ["history"] });

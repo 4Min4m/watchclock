@@ -2,13 +2,19 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { setSentryUser } from "@/lib/sentry";
+import { identifyAnalyticsUser } from "@/lib/analytics";
 
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: string | null }>;
+  /** alreadyRegistered: true means Supabase silently no-op'd the signup —
+   *  this email already has a confirmed account (see the identities-array
+   *  check below). Distinguishing this from a genuine new signup is what
+   *  prevents the "ghost account" confusion of signing up with an email
+   *  that's already tied to a Google-linked account. */
+  signUp: (email: string, password: string) => Promise<{ error: string | null; alreadyRegistered?: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -51,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       setSentryUser(s?.user?.id ?? null);
+      identifyAnalyticsUser(s?.user?.id ?? null);
       // Ghost-guest fix: signOut clears storage but doesn't navigate. On
       // SIGNED_OUT we hard-reload to `/` so the auth guard re-runs cleanly
       // and any component holding stale user state is discarded. Full
@@ -86,12 +93,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: error?.message ?? null };
     },
     signUp: async (email, password) => {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: { emailRedirectTo: window.location.origin + "/dashboard" },
       });
-      return { error: error?.message ?? null };
+      if (error) return { error: error.message };
+      // Supabase deliberately returns a fake "success" (no error) when the
+      // email already belongs to a CONFIRMED account — e.g. one created via
+      // Google — to avoid leaking which emails are registered. An empty
+      // `identities` array on the returned user is the documented signal
+      // that this happened: no new account was actually created.
+      // https://supabase.com/docs/guides/auth/auth-identity-linking
+      const alreadyRegistered = data.user?.identities?.length === 0;
+      return { error: null, alreadyRegistered };
     },
     signOut: async () => {
       await supabase.auth.signOut();

@@ -1,112 +1,138 @@
-import { Link, useRouterState, getRouteApi } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
-  Rss, LayoutDashboard, CalendarDays, Tv, History, Bookmark,
-  Upload, Settings, LogOut, Menu, X, User, Film,
+  Play, Library as LibraryIcon, CalendarDays, Users, Upload, Settings,
+  LogOut, Plus,
 } from "lucide-react";
-import { useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { Button } from "@/components/ui/button";
 import { resolveAvatar } from "@/lib/avatars";
-import { UniversalSearch } from "@/components/layout/UniversalSearch";
 import { Logo } from "@/components/brand/Logo";
-import { ModeToggle } from "@/components/layout/ModeToggle";
 
-const appRoute = getRouteApi("/_app");
+/**
+ * Redesigned navigation: nine flat items collapse to four primary destinations
+ * plus two secondary (Import, Settings). Route paths are unchanged — the TV
+ * Time-refugee IA is expressed through labels/grouping, not renames — so the
+ * "Library" tab still lives at /watchlist (which absorbs History/Movies) and
+ * "Friends" at /feed. Mode + global search moved to the top header
+ * (AppHeader); this rail is navigation only.
+ */
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  /** Extra path prefixes that should also light this item up as active. */
+  alsoActiveOn?: string[];
+}
 
-const NAV = [
-  { to: "/feed",      label: "Feed",      icon: Rss },
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/calendar",  label: "Calendar",  icon: CalendarDays },
-  { to: "/shows",     label: "Shows",     icon: Tv },
-  { to: "/history",   label: "History",   icon: History },
-  { to: "/watchlist", label: "Watchlist", icon: Bookmark },
-  { to: "/profile",   label: "Profile",   icon: User },
-  { to: "/import",    label: "Import",    icon: Upload },
-  { to: "/settings",  label: "Settings",  icon: Settings },
-] as const;
+const PRIMARY: NavItem[] = [
+  { to: "/dashboard", label: "Up next", icon: Play },
+  { to: "/watchlist", label: "Library", icon: LibraryIcon, alsoActiveOn: ["/history", "/movies", "/shows"] },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
+  { to: "/feed", label: "Friends", icon: Users },
+];
 
-export function Sidebar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
+const SECONDARY: NavItem[] = [
+  { to: "/import", label: "Import", icon: Upload },
+  { to: "/settings", label: "Settings", icon: Settings },
+];
+
+function isActive(pathname: string, item: NavItem): boolean {
+  const hit = (p: string) => pathname === p || pathname.startsWith(p + "/");
+  return hit(item.to) || (item.alsoActiveOn?.some(hit) ?? false);
+}
+
+/* ── Desktop rail + mobile bottom tab bar ─────────────────────────────── */
+
+export function Sidebar({ onLogOpen }: { onLogOpen: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
     <>
-      {/* Mobile top bar */}
-      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/80 px-4 py-3 backdrop-blur-xl md:hidden">
-        <div className="flex items-center gap-2">
-          <Logo className="h-7 w-7" />
-          <span className="font-semibold">
-            Watch<span className="text-primary">'</span>Clock
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Open menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-      </div>
-
-      {/* Desktop */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
-        <SidebarBody />
-      </aside>
-
-      {/* Mobile drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
-          />
-          <motion.aside
-            initial={{ x: -280 }}
-            animate={{ x: 0 }}
-            transition={{ type: "spring", damping: 25, stiffness: 220 }}
-            className="relative flex h-full w-72 flex-col border-r border-sidebar-border bg-sidebar"
-          >
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-3 rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="Close menu"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <SidebarBody onNavigate={() => setMobileOpen(false)} />
-          </motion.aside>
-        </div>
-      )}
+      <DesktopRail pathname={pathname} />
+      <MobileTabBar pathname={pathname} onLogOpen={onLogOpen} />
     </>
   );
 }
 
-function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { mode } = appRoute.useSearch();
+function DesktopRail({ pathname }: { pathname: string }) {
+  return (
+    <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 flex-col border-r border-border bg-background px-[14px] py-5 md:flex">
+      {/* Wordmark */}
+      <Link to="/dashboard" className="mb-6 flex items-center gap-2.5 px-2">
+        <Logo className="h-[26px] w-[26px]" />
+        <span className="text-[15px] font-bold tracking-tight">
+          Watch<span className="text-primary">'</span>Clock
+        </span>
+      </Link>
 
-  // Only the Watchlist⟷Movies item swaps with mode — pointing "Watchlist" at
-  // the TV watchlist while in movie mode was the confusing seam. Everything
-  // else (Shows flips internally via ?mode) stays put.
-  const nav = NAV.map((item) =>
-    item.to === "/watchlist" && mode === "movie"
-      ? { to: "/movies" as const, label: "Movies", icon: Film }
-      : item,
+      <nav className="space-y-0.5">
+        {PRIMARY.map((item) => (
+          <NavRow key={item.to} item={item} active={isActive(pathname, item)} />
+        ))}
+      </nav>
+
+      <div className="mx-2.5 my-3 border-t border-border" />
+
+      <nav className="space-y-0.5">
+        {SECONDARY.map((item) => (
+          <SecondaryRow key={item.to} item={item} active={isActive(pathname, item)} />
+        ))}
+      </nav>
+
+      <div className="mt-auto">
+        <UserCard />
+      </div>
+    </aside>
   );
+}
 
+function NavRow({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      to={item.to}
+      className={`group relative flex items-center gap-2.5 rounded-[9px] px-2.5 py-[9px] text-sm transition-colors ${
+        active ? "text-foreground" : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground"
+      }`}
+    >
+      {active && (
+        <motion.span
+          layoutId="railActive"
+          className="absolute inset-0 rounded-[9px] bg-surface-elevated"
+          transition={{ type: "spring", damping: 26, stiffness: 260 }}
+        />
+      )}
+      {active && (
+        <span className="absolute left-0 top-1/2 h-[18px] w-[3px] -translate-y-1/2 rounded-r-[3px] bg-primary" />
+      )}
+      <Icon className={`relative z-10 h-4 w-4 shrink-0 ${active ? "text-primary" : ""}`} />
+      <span className={`relative z-10 ${active ? "font-semibold" : "font-normal"}`}>
+        {item.label}
+      </span>
+    </Link>
+  );
+}
+
+function SecondaryRow({ item, active }: { item: NavItem; active: boolean }) {
+  return (
+    <Link
+      to={item.to}
+      className={`flex items-center rounded-[9px] px-2.5 py-2 text-[13px] transition-colors ${
+        active ? "text-foreground" : "text-faint-foreground hover:text-foreground"
+      }`}
+    >
+      {item.label}
+    </Link>
+  );
+}
+
+function UserCard() {
   const { user, signOut } = useAuth();
-
   const profile = useQuery({
     enabled: !!user?.id,
-    // Shared key with the profile page and dashboard greeting — saving in the
-    // edit modal invalidates all three at once.
     queryKey: ["profile", user?.id],
     queryFn: async () => {
       const { data } = await supabase
@@ -124,109 +150,88 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
   const avatarSrc = resolveAvatar(profile.data?.avatar_url);
   const displayName =
-    profile.data?.display_name?.trim() ||
-    profile.data?.username ||
-    "You";
+    profile.data?.display_name?.trim() || profile.data?.username || "You";
   const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex h-full flex-col p-4">
-      {/* Logo */}
-      <div className="mb-4 flex items-center gap-3 px-2 pt-2">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10">
-          <Logo className="h-7 w-7" glow />
+    <div className="flex items-center gap-2.5 rounded-[11px] border border-border p-2.5">
+      {avatarSrc ? (
+        <img src={avatarSrc} alt="" className="h-[30px] w-[30px] shrink-0 rounded-full object-cover" />
+      ) : (
+        <div className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full bg-surface-elevated text-[11px] font-bold text-foreground">
+          {initials}
         </div>
-        <div className="min-w-0">
-          <div className="truncate text-base font-semibold tracking-tight">
-            Watch<span className="text-primary">'</span>Clock
-          </div>
-          <div className="truncate text-[11px] uppercase tracking-widest text-muted-foreground">
-            Cinematic tracker
-          </div>
+      )}
+      <Link to="/profile" className="min-w-0 flex-1 transition-colors hover:text-primary">
+        <div className="truncate text-[13px] font-semibold">{displayName}</div>
+        <div className="truncate font-mono-labels text-[11px] text-faint-foreground">
+          {profile.data?.username ? `@${profile.data.username}` : ""}
         </div>
-      </div>
-
-      {/* Mode toggle — its own full-width row, above search */}
-      <div className="mb-4 px-1">
-        <ModeToggle />
-      </div>
-
-      {/* Global search — the ⌘K listener is window-level, so it works anywhere */}
-      <div className="mb-4 px-1">
-        <UniversalSearch />
-      </div>
-
-      <nav className="flex-1 space-y-1">
-        {nav.map((item) => {
-          const active =
-            pathname === item.to || pathname.startsWith(item.to + "/");
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={onNavigate}
-              className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-                active
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-              }`}
-            >
-              {active && (
-                <motion.div
-                  layoutId="activeNav"
-                  className="absolute inset-0 rounded-lg bg-sidebar-accent"
-                  transition={{ type: "spring", damping: 24, stiffness: 260 }}
-                />
-              )}
-              {active && (
-                <span className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
-              )}
-              <Icon className="relative z-10 h-4 w-4 shrink-0" />
-              <span className="relative z-10 font-medium">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* User card. Shows @username, never the email — the sidebar is on every
-          page, so it's the most exposed surface in the app. */}
-      <div className="mt-4 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-3">
-        <div className="flex items-center gap-3">
-          {avatarSrc ? (
-            <img
-              src={avatarSrc}
-              alt=""
-              className="h-9 w-9 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-primary/60 text-xs font-bold text-primary-foreground">
-              {initials}
-            </div>
-          )}
-
-          <Link
-            to="/profile"
-            onClick={onNavigate}
-            className="min-w-0 flex-1 transition-colors hover:text-primary"
-          >
-            <div className="truncate text-sm font-medium">{displayName}</div>
-            <div className="truncate text-xs text-muted-foreground">
-              {profile.data?.username ? `@${profile.data.username}` : ""}
-            </div>
-          </Link>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0"
-            onClick={() => signOut()}
-            aria-label="Sign out"
-          >
-            <LogOut className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+      </Link>
+      {/* Sign-out is slated to move into Settings; kept here until the Settings
+          redesign lands so users aren't stranded. */}
+      <button
+        type="button"
+        onClick={() => signOut()}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-faint-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
+        aria-label="Sign out"
+      >
+        <LogOut className="h-4 w-4" />
+      </button>
     </div>
+  );
+}
+
+/* ── Mobile bottom tab bar with centre Log action ─────────────────────── */
+
+function MobileTabBar({
+  pathname,
+  onLogOpen,
+}: {
+  pathname: string;
+  onLogOpen: () => void;
+}) {
+  const left = PRIMARY.slice(0, 2);
+  const right = PRIMARY.slice(2);
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-between border-t border-border bg-[#101014] px-3 pt-[9px] md:hidden"
+      style={{ paddingBottom: "calc(22px + env(safe-area-inset-bottom))" }}
+    >
+      {left.map((item) => (
+        <TabItem key={item.to} item={item} active={isActive(pathname, item)} />
+      ))}
+
+      <button
+        type="button"
+        onClick={onLogOpen}
+        className="flex w-[62px] shrink-0 flex-col items-center"
+        aria-label="Log a watch"
+      >
+        <span className="-mt-[22px] grid h-[54px] w-[54px] place-items-center rounded-[17px] bg-primary text-primary-foreground shadow-lg">
+          <Plus className="h-6 w-6" strokeWidth={2.5} />
+        </span>
+        <span className="mt-1 text-[10.5px] font-normal text-faint-foreground">Log</span>
+      </button>
+
+      {right.map((item) => (
+        <TabItem key={item.to} item={item} active={isActive(pathname, item)} />
+      ))}
+    </nav>
+  );
+}
+
+function TabItem({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      to={item.to}
+      className="flex w-[62px] shrink-0 flex-col items-center gap-1 py-1"
+    >
+      <Icon className={`h-[17px] w-[17px] ${active ? "text-primary" : "text-[#7A7A82]"}`} />
+      <span className={`text-[10.5px] ${active ? "font-semibold text-primary" : "font-normal text-[#7A7A82]"}`}>
+        {item.label}
+      </span>
+    </Link>
   );
 }

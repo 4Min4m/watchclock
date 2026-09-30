@@ -1,5 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+backup_before_refactor.sql
+
 # dependencies
 /node_modules
 /.pnp
@@ -81,3 +83,6 @@ dist-ssr
 *.sw?
 
 .gitignore
+# Supabase CLI local link state (contains project-ref/pooler URL — not app secrets,
+# but does not belong in the repo). Was previously committed by mistake.
+supabase/.temp/

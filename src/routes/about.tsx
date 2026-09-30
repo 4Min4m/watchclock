@@ -1,7 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useState } from "react";
-import { ChevronDown, Rocket, Layers, Gauge, HeartHandshake } from "lucide-react";
+import {
+  ChevronDown,
+  ShieldCheck,
+  DatabaseZap,
+  RadioTower,
+  Clapperboard,
+} from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/button";
@@ -15,56 +21,68 @@ export const Route = createFileRoute("/about")({
       {
         name: "description",
         content:
-          "Why we built Watch'Clock: the speed-first, cinematic alternative to lagging TV tracker apps.",
+          "Why Watch'Clock exists, how the TV Time migration works, and what's actually running under the hood.",
+      },
+    ],
+    links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap",
       },
     ],
   }),
   component: AboutPage,
 });
 
-const PILLARS = [
+const SPECS = [
   {
-    icon: Rocket,
-    title: "Speed First",
-    desc: "Every interaction is measured in milliseconds. No hanging spinners, no phantom taps.",
+    icon: ShieldCheck,
+    label: "Security",
+    value: "Row-level security on every table",
+    detail: "The browser talks to Postgres directly — there's no separate API layer that could leak your data by mistake.",
   },
   {
-    icon: Layers,
-    title: "Modern Stack",
-    desc: "React 19, TanStack Start, Supabase and edge-native infrastructure. Built to scale.",
+    icon: DatabaseZap,
+    label: "Backups",
+    value: "Encrypted nightly, restore verified",
+    detail: "Your library is backed up automatically and encrypted before it ever leaves the database.",
   },
   {
-    icon: Gauge,
-    title: "Real-Time Sync",
-    desc: "Progress updates flow instantly across every device — the way it should have been.",
+    icon: RadioTower,
+    label: "Sync",
+    value: "Real-time across every device",
+    detail: "Mark an episode watched on your phone, see it update on your laptop without refreshing.",
   },
   {
-    icon: HeartHandshake,
-    title: "For the Community",
-    desc: "Made by TV lovers who lost patience waiting on stalled apps. Feedback shapes every release.",
+    icon: Clapperboard,
+    label: "Catalog",
+    value: "Powered by TMDB",
+    detail: "Posters, air dates and episode data come from The Movie Database — not typed in by hand.",
   },
 ];
 
 const FAQ = [
   {
     q: "How does the TV Time import actually work?",
-    a: "Request your data export from TV Time, drop the ZIP into our importer, and we reconstruct your entire watched-episode history, watchlist and follows in seconds — mapped to TMDB metadata.",
+    a: "Request your data export from TV Time's settings — it arrives as a .zip. Drop it into the importer here and your watched episodes, watchlist and follows are rebuilt against TMDB metadata, usually in under a minute.",
   },
   {
     q: "Will my progress stay in sync across devices?",
-    a: "Yes. Everything syncs in real time via our Supabase backend the moment you mark an episode watched.",
+    a: "Yes. Every watch event writes straight to Postgres, so it's live on any device the moment it happens — no separate sync step.",
   },
   {
     q: "Do I need to pay for it?",
-    a: "Watch'Clock is free during beta. We may introduce an optional supporter tier later, but core tracking stays free.",
+    a: "No. Tracking your shows and movies is free, with no ads.",
   },
   {
     q: "What if I already left TV Time months ago?",
-    a: "You can import from an old export, or start fresh — searching TMDB to backfill anything you remember watching.",
+    a: "You can still import an old export, or skip it entirely and search the catalog to add shows you remember watching.",
   },
   {
     q: "Is my data private?",
-    a: "Your library belongs to you. We don't sell data, and you can export or delete everything at any time.",
+    a: "Your library is yours. It's protected by database-level access rules rather than app-level checks, backed up encrypted, and you can delete your account and everything with it at any time.",
   },
 ];
 
@@ -74,114 +92,101 @@ function AboutPage() {
       <SiteHeader />
 
       {/* Hero */}
-      <section className="relative overflow-hidden">
+      <section className="relative overflow-hidden border-b border-border/40">
         <div
-          className="pointer-events-none absolute inset-0 opacity-70"
-          style={{ background: "var(--gradient-radial-amber)" }}
+          className="pointer-events-none absolute inset-0 opacity-50"
+          style={{ background: "transparent" }}
         />
-        <div className="relative mx-auto max-w-4xl px-4 pb-16 pt-24 text-center md:px-8 md:pt-32">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-primary"
-          >
-            Our Story
-          </motion.div>
+        <div className="relative mx-auto max-w-3xl px-4 pb-16 pt-24 text-center md:px-8 md:pt-32">
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-balance text-5xl font-semibold tracking-tight md:text-6xl"
+            className="font-display text-balance text-5xl font-semibold tracking-tight md:text-6xl"
           >
-            Built because your library{" "}
-            <span className="text-primary">deserves better</span>.
+            Built because your library deserves{" "}
+            <em className="italic text-primary">better</em>.
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground"
+            transition={{ delay: 0.1 }}
+            className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground"
           >
-            Watch'Clock started as a personal escape hatch from a tracker that
-            stopped shipping. Today it's the fastest, most beautiful home for
-            the shows you love.
+            Watch'Clock is a one-person project, built the way I'd want a
+            tracker built: fast, honest about what it does with your data,
+            and no longer at the mercy of an app that stopped shipping.
           </motion.p>
         </div>
       </section>
 
-      {/* Manifesto */}
-      <section className="mx-auto max-w-3xl px-4 py-16 md:px-8">
-        <div className="prose-invert space-y-6 text-lg leading-relaxed text-muted-foreground">
-          <p>
-            When TV Time went quiet, thousands of us kept opening the app
-            waiting for progress that never came. Episodes vanished, sync broke,
-            new seasons went untracked. It stopped feeling like a companion —
-            and started feeling like a chore.
-          </p>
-          <p className="text-foreground">
-            Watch'Clock is the answer. Not a clone. A rebuild — grounded in
-            speed-first architecture, cinematic design and a single obsession:{" "}
-            <span className="text-primary">respecting your time as a viewer</span>.
-          </p>
-          <p>
-            We started with the migration path, because your history matters.
-            Then we rebuilt the tracker, the release calendar, and the discovery
-            layer from the ground up on modern infrastructure that will still be
-            here in five years.
-          </p>
-        </div>
-      </section>
-
-      {/* Pillars */}
-      <section className="mx-auto max-w-7xl px-4 py-16 md:px-8">
-        <div className="mb-12">
-          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-            Our Philosophy
+      {/* Manifesto + real spec sheet, side by side */}
+      <section className="mx-auto max-w-7xl px-4 py-20 md:px-8">
+        <div className="grid gap-12 lg:grid-cols-[1fr_0.9fr] lg:items-start">
+          <div className="space-y-6 text-lg leading-relaxed text-muted-foreground">
+            <p>
+              I kept opening TV Time waiting for progress that never came —
+              episodes vanishing, sync breaking, new seasons going
+              untracked. Eventually the app I was relying on to remember my
+              shows became one more thing I had to double-check.
+            </p>
+            <p className="text-foreground">
+              Watch'Clock is the rebuild I wanted: a single person's
+              production-grade take on a TV and movie tracker, run on the
+              same standards I'd use for infrastructure I'm paid to keep
+              running.
+            </p>
+            <p>
+              That's not a marketing line — it's the literal spec sheet on
+              the right. Every claim there is something you can go check.
+            </p>
+            <Button asChild size="lg" className="mt-2 h-13 rounded-full px-7 font-semibold">
+              <Link to="/login">Start your migration</Link>
+            </Button>
           </div>
-          <h2 className="mt-3 text-4xl font-semibold tracking-tight md:text-5xl">
-            Four principles. Zero compromise.
-          </h2>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {PILLARS.map((p, i) => (
-            <motion.div
-              key={p.title}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: i * 0.06 }}
-              className="rounded-2xl border border-border/60 bg-[var(--surface)] p-6 transition-colors hover:border-primary/40"
-            >
-              <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-primary/15 text-primary">
-                <p.icon className="h-5 w-5" />
-              </div>
-              <h3 className="text-lg font-semibold">{p.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {p.desc}
-              </p>
-            </motion.div>
-          ))}
+
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.5 }}
+            className="overflow-hidden rounded-2xl border border-border/70 bg-[var(--surface)]"
+          >
+            <div className="border-b border-border/60 bg-[var(--surface-elevated)] px-5 py-3 text-xs text-muted-foreground">
+              Under the hood
+            </div>
+            <div className="divide-y divide-border/60">
+              {SPECS.map((s) => (
+                <div key={s.label} className="flex gap-4 p-5">
+                  <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+                    <s.icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-muted-foreground">{s.label}</div>
+                    <div className="font-medium">{s.value}</div>
+                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                      {s.detail}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
         </div>
       </section>
 
       {/* FAQ */}
       <section className="mx-auto max-w-3xl px-4 py-20 md:px-8">
-        <div className="mb-10 text-center">
-          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-            FAQ
-          </div>
-          <h2 className="mt-3 text-4xl font-semibold tracking-tight md:text-5xl">
-            For migrating viewers
-          </h2>
-        </div>
-        <div className="space-y-3">
+        <h2 className="font-display text-center text-3xl font-semibold tracking-tight md:text-4xl">
+          Questions from people migrating
+        </h2>
+        <div className="mt-10 space-y-3">
           {FAQ.map((item, i) => (
             <FaqItem key={i} q={item.q} a={item.a} />
           ))}
         </div>
 
-        <div className="mt-16 rounded-3xl border border-primary/20 bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--surface)] p-10 text-center">
-          <h3 className="text-2xl font-semibold tracking-tight md:text-3xl">
+        <div className="mt-16 rounded-3xl border border-border bg-surface p-10 text-center">
+          <h3 className="font-display text-2xl font-semibold tracking-tight md:text-3xl">
             Ready to bring your library home?
           </h3>
           <p className="mx-auto mt-3 max-w-lg text-muted-foreground">
@@ -190,9 +195,9 @@ function AboutPage() {
           <Button
             asChild
             size="lg"
-            className="mt-6 h-13 rounded-full px-8 font-semibold amber-glow"
+            className="mt-6 h-13 rounded-full px-8 font-semibold"
           >
-            <Link to="/login">Start Your Migration</Link>
+            <Link to="/login">Start your migration</Link>
           </Button>
         </div>
       </section>

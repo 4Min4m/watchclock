@@ -5,14 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Play,
   Bookmark,
-  ChevronDown,
   Check,
-  MessageCircle,
-  Sparkles,
-  Trash2,
-  Vote,
   Loader2,
-  Undo2,
   Star,
   AlertTriangle,
 } from "lucide-react";
@@ -20,28 +14,18 @@ import { supabase, backdropUrl } from "@/lib/supabase";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
-import { formatDistanceToNow } from "date-fns";
-import type {
-  Show,
-  Season,
-  Episode,
-  EpisodeSocialData,
-  CommentRow,
-  ReactionType,
-} from "@/lib/types";
-import {
-  parseShowSlug,
-  REACTION_TYPES,
-  REACTION_META,
-  COMMENT_MAX_LENGTH,
-  COMMENTS_PAGE_SIZE,
-  WATCHLIST_STATUS_LABEL,
-} from "@/lib/types";
+import type { Show, Season, Episode } from "@/lib/types";
+import { parseShowSlug } from "@/lib/types";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
+import { track } from "@/lib/analytics";
+import { SeasonAccordion } from "@/components/show-detail/SeasonAccordion";
+import { ReactionBar, CharacterPoll } from "@/components/show-detail/EpisodeSocial";
+import { CommentThread } from "@/components/show-detail/CommentThread";
+import { MovieDetail } from "@/components/show-detail/MovieDetail";
+import { RatingControl } from "@/components/show-detail/RatingControl";
+import { CastRow } from "@/components/show-detail/CastRow";
 
 export const Route = createFileRoute("/_app/shows/$slug")({
   ssr: false,
@@ -239,6 +223,9 @@ function ShowDetail() {
           ? "Marked as watching"
           : "Added to watchlist",
       );
+      if (action === "set") {
+        track("watchlist_item_added", { source: "show_detail", status });
+      }
       qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
       qc.invalidateQueries({ queryKey: ["watchlist"] });
       qc.invalidateQueries({ queryKey: ["movie-collection"] });
@@ -368,10 +355,7 @@ function ShowDetail() {
             <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/70 to-background" />
           </>
         ) : (
-          <div
-            className="h-full w-full"
-            style={{ background: "var(--gradient-radial-amber)" }}
-          />
+          <div className="h-full w-full bg-surface" />
         )}
       </div>
 
@@ -385,7 +369,7 @@ function ShowDetail() {
           <PosterImage
             path={show.poster_path}
             alt={show.name}
-            className="aspect-[2/3] w-full max-w-[280px] rounded-2xl border border-border shadow-[var(--shadow-card)]"
+            className="aspect-[2/3] w-full max-w-[280px] rounded-2xl border border-border-strong"
           />
           <div className="min-w-0">
             {show.genres && show.genres.length > 0 && (
@@ -393,7 +377,7 @@ function ShowDetail() {
                 {show.genres.slice(0, 4).map((g) => (
                   <span
                     key={g}
-                    className="rounded-full border border-border bg-card/60 px-2.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
+                    className="rounded-full border border-border-control px-2.5 py-0.5 font-mono-labels text-[10.5px] uppercase tracking-wide text-faint-foreground"
                   >
                     {g}
                   </span>
@@ -403,70 +387,115 @@ function ShowDetail() {
             <h1 className="text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
               {show.name}
             </h1>
+            {show.tagline && (
+              <p className="mt-1 text-sm italic text-muted-foreground">{show.tagline}</p>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               {show.first_air_date && <span>{show.first_air_date.slice(0, 4)}</span>}
               {show.status && <span>· {show.status}</span>}
+              {show.networks && show.networks.length > 0 && (
+                <span>· {show.networks.join(", ")}</span>
+              )}
+              {typeof show.vote_average === "number" && show.vote_average > 0 && (
+                <span className="inline-flex items-center gap-1 text-primary">
+                  <Star className="h-3.5 w-3.5 fill-primary" />
+                  {show.vote_average.toFixed(1)}
+                  <span className="text-muted-foreground">TMDB</span>
+                </span>
+              )}
+              {show.external_ratings?.imdb && (
+                <span>· IMDb {show.external_ratings.imdb}</span>
+              )}
+              {show.external_ratings?.rotten_tomatoes && (
+                <span>· RT {show.external_ratings.rotten_tomatoes}</span>
+              )}
+              {show.external_ratings?.metacritic && (
+                <span>· Metacritic {show.external_ratings.metacritic}</span>
+              )}
             </div>
+            {show.created_by && show.created_by.length > 0 && (
+              <div className="mt-1 text-xs text-muted-foreground">
+                Created by {show.created_by.join(", ")}
+              </div>
+            )}
+            {show.awards_summary && (
+              <div className="mt-1 text-xs text-muted-foreground">{show.awards_summary}</div>
+            )}
             {show.overview && (
               <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
                 {show.overview}
               </p>
             )}
+            {show.cast_members && show.cast_members.length > 0 && (
+              <div className="mt-6">
+                <CastRow cast={show.cast_members} />
+              </div>
+            )}
 
             <div className="mt-6 max-w-md">
-              <div className="mb-2 flex items-center justify-between text-xs">
+              <div className="mb-2 flex items-center justify-between text-[12.5px]">
                 <span className="text-muted-foreground">Overall progress</span>
-                <span className="text-primary">
-                  {watchedEps} / {totalEps} · {overallPct}%
+                <span className="font-mono-labels text-faint-foreground">
+                  {watchedEps}/{totalEps} · {overallPct}%
                 </span>
               </div>
-              <Progress value={overallPct} className="h-1.5" />
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-progress-track">
+                <div
+                  className="h-full rounded-full bg-progress-fill transition-[width] duration-300"
+                  style={{ width: `${overallPct}%` }}
+                />
+              </div>
             </div>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <Button
+              <button
+                type="button"
                 onClick={() => toggleWatchlist.mutate("watching")}
                 disabled={toggleWatchlist.isPending}
-                variant={isWatching ? "outline" : "default"}
-                className={
+                className={`flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-bold transition-colors disabled:opacity-60 ${
                   isWatching
-                    ? "border-green-500/50 bg-green-500/10 text-green-400 hover:bg-green-500/20 hover:text-green-300"
-                    : undefined
-                }
+                    ? "border border-border-control text-foreground hover:bg-surface-elevated"
+                    : "bg-primary text-primary-foreground hover:bg-[#E3B765]"
+                }`}
               >
-                {isWatching ? (
-                  <Check className="mr-1.5 h-4 w-4" />
-                ) : (
-                  <Play className="mr-1.5 h-4 w-4" />
-                )}
+                {isWatching ? <Check className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 {isWatching ? "Watching" : "Mark as watching"}
-              </Button>
-              <Button
-                variant="outline"
+              </button>
+              <button
+                type="button"
                 onClick={() => toggleWatchlist.mutate("plan_to_watch")}
                 disabled={toggleWatchlist.isPending}
-                className={
+                className={`flex h-10 items-center gap-1.5 rounded-[10px] border px-4 text-[13px] font-semibold transition-colors disabled:opacity-60 ${
                   isPlanned
-                    ? "border-primary/50 bg-primary/10 text-primary"
-                    : undefined
-                }
+                    ? "border-primary text-primary"
+                    : "border-border-control text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <Bookmark className={`mr-1.5 h-4 w-4 ${isPlanned ? "fill-current" : ""}`} />
+                <Bookmark className={`h-4 w-4 ${isPlanned ? "fill-current" : ""}`} />
                 {isPlanned ? "On watchlist" : "Watchlist"}
-              </Button>
-              <Button
-                variant="outline"
+              </button>
+              <button
+                type="button"
                 onClick={() => toggleFavorite.mutate()}
                 disabled={toggleFavorite.isPending}
-                className={favQ.data ? "border-primary/50 bg-primary/10 text-primary" : undefined}
+                className={`grid h-10 w-10 place-items-center rounded-[10px] border transition-colors disabled:opacity-60 ${
+                  favQ.data
+                    ? "border-primary text-primary"
+                    : "border-border-control text-muted-foreground hover:text-foreground"
+                }`}
+                aria-label={favQ.data ? "Remove from favorites" : "Add to favorites"}
               >
                 {toggleFavorite.isPending ? (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Star className={`mr-1.5 h-4 w-4 ${favQ.data ? "fill-current" : ""}`} />
+                  <Star className={`h-4 w-4 ${favQ.data ? "fill-current" : ""}`} />
                 )}
-                {favQ.data ? "Favorited" : "Favorite"}
-              </Button>
+              </button>
+            </div>
+
+            <div className="mt-5 flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Your rating</span>
+              <RatingControl showId={id} />
             </div>
           </div>
         </motion.div>
@@ -528,7 +557,7 @@ function ShowDetail() {
               <select
                 value={String(focusEpisode.id)}
                 onChange={(e) => setFocusEpisodeId(Number(e.target.value))}
-                className="cursor-pointer rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus:border-primary/40"
+                className="cursor-pointer rounded-lg border border-border-control bg-surface px-3 py-1.5 font-mono-labels text-[12px] text-muted-foreground outline-none transition-colors hover:text-foreground"
                 aria-label="Choose the episode to discuss"
               >
                 {(episodesQ.data ?? [])
@@ -550,765 +579,6 @@ function ShowDetail() {
             </section>
           </>
         )}
-      </div>
-    </div>
-  );
-}
-
-function SeasonAccordion({
-  season,
-  episodes,
-  watched,
-  onToggle,
-  showId,
-}: {
-  season: Season;
-  episodes: Episode[];
-  watched: Set<number>;
-  onToggle: (ep: Episode) => void;
-  showId: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const { user } = useAuth();
-  const qc = useQueryClient();
-
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const airedEpisodes = episodes.filter((e) => !e.air_date || e.air_date <= todayStr);
-  const watchedInSeason = episodes.filter((e) => watched.has(Number(e.id))).length;
-  const allAiredWatched =
-    airedEpisodes.length > 0 &&
-    airedEpisodes.every((e) => watched.has(Number(e.id)));
-  const pct = episodes.length ? (watchedInSeason / episodes.length) * 100 : 0;
-
-  const bulkToggle = useMutation({
-    mutationFn: async () => {
-      if (!user) throw new Error("Not signed in");
-      const rpc = allAiredWatched ? "unmark_season_watched" : "mark_season_watched";
-      const { data, error } = await supabase.rpc(rpc, { p_season_id: season.id });
-      if (error) throw error;
-      return { count: data as number, wasUndo: allAiredWatched };
-    },
-    onSuccess: ({ count, wasUndo }) => {
-      toast.success(
-        wasUndo
-          ? `Removed ${count} episodes from history`
-          : count === 0
-          ? "Season already fully watched"
-          : `Logged ${count} episodes`,
-      );
-      qc.invalidateQueries({ queryKey: ["watched"] });
-      qc.invalidateQueries({ queryKey: ["up-next"] });
-      qc.invalidateQueries({ queryKey: ["library"] });
-      qc.invalidateQueries({ queryKey: ["history"] });
-      qc.invalidateQueries({ queryKey: ["calendar"] });
-      qc.invalidateQueries({ queryKey: ["watchlist-entry", showId] });
-      qc.invalidateQueries({ queryKey: ["watchlist"] });
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card">
-      {/* Header row: expand toggle (flex-1 button) + separate bulk button.
-          Two sibling buttons — never nested — so both stay accessible. */}
-      <div className="flex items-center gap-2 p-4">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-4 text-left"
-        >
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 font-semibold text-primary">
-            {season.season_number}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-medium">
-              {season.name ?? `Season ${season.season_number}`}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {watchedInSeason} / {episodes.length} watched
-            </div>
-            <Progress value={pct} className="mt-2 h-1" />
-          </div>
-          <ChevronDown
-            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
-              open ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-
-        {airedEpisodes.length > 0 && (
-          <Button
-            variant={allAiredWatched ? "ghost" : "outline"}
-            size="sm"
-            className="shrink-0"
-            disabled={bulkToggle.isPending}
-            onClick={() => bulkToggle.mutate()}
-          >
-            {bulkToggle.isPending ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : allAiredWatched ? (
-              <Undo2 className="mr-1.5 h-3.5 w-3.5" />
-            ) : (
-              <Check className="mr-1.5 h-3.5 w-3.5" />
-            )}
-            {allAiredWatched
-              ? "Undo season"
-              : `Mark ${airedEpisodes.filter((e) => !watched.has(Number(e.id))).length} watched`}
-          </Button>
-        )}
-      </div>
-      {open && (
-        <motion.ul
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          className="divide-y divide-border border-t border-border"
-        >
-          {episodes.map((ep) => {
-            const on = watched.has(Number(ep.id));
-            return (
-              <li
-                key={ep.id}
-                className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-[color:var(--surface-elevated)]"
-              >
-                <Checkbox
-                  checked={on}
-                  onCheckedChange={() => onToggle(ep)}
-                  className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                />
-                <div className="grid h-8 w-10 shrink-0 place-items-center rounded-md bg-muted text-xs text-muted-foreground">
-                  {ep.episode_number}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div
-                    className={`truncate text-sm ${
-                      on ? "text-muted-foreground line-through" : "text-foreground"
-                    }`}
-                  >
-                    {ep.name ?? `Episode ${ep.episode_number}`}
-                  </div>
-                  {ep.air_date && (
-                    <div className="text-[11px] text-muted-foreground">{ep.air_date}</div>
-                  )}
-                </div>
-                {on && <Check className="h-4 w-4 text-primary" />}
-              </li>
-            );
-          })}
-          {episodes.length === 0 && (
-            <li className="p-4 text-center text-xs text-muted-foreground">
-              No episodes yet.
-            </li>
-          )}
-        </motion.ul>
-      )}
-    </div>
-  );
-}
-
-/** One RPC feeds both social widgets: tallies + my state in a single trip. */
-function useEpisodeSocial(episodeId: number) {
-  return useQuery({
-    queryKey: ["episode-social", episodeId],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_episode_social", {
-        p_episode_id: episodeId,
-      });
-      if (error) throw error;
-      return data as EpisodeSocialData;
-    },
-  });
-}
-
-function ReactionBar({ episodeId }: { episodeId: number }) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const q = useEpisodeSocial(episodeId);
-
-  const toggle = useMutation({
-    mutationFn: async (reaction: ReactionType) => {
-      if (!user) throw new Error("Sign in to react");
-      // Toggle: delete first; if nothing was deleted, insert.
-      const { data: deleted, error: delErr } = await supabase
-        .from("episode_reactions")
-        .delete()
-        .eq("user_id", user.id)
-        .eq("episode_id", episodeId)
-        .eq("reaction", reaction)
-        .select("reaction");
-      if (delErr) throw delErr;
-      if (deleted && deleted.length > 0) return;
-      const { error: insErr } = await supabase
-        .from("episode_reactions")
-        .insert({ user_id: user.id, episode_id: episodeId, reaction });
-      if (insErr && insErr.code !== "23505") throw insErr;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["episode-social", episodeId] }),
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  const mine = new Set(q.data?.my_reactions ?? []);
-
-  return (
-    <div className="rounded-2xl border border-border bg-card p-6">
-      <div className="mb-4 flex items-center gap-2 text-primary">
-        <Sparkles className="h-4 w-4" />
-        <span className="text-xs font-semibold uppercase tracking-widest">
-          Reactions
-        </span>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {REACTION_TYPES.map((reaction) => {
-          const active = mine.has(reaction);
-          const { emoji, label } = REACTION_META[reaction];
-          return (
-            <motion.button
-              whileHover={{ scale: 1.08, y: -2 }}
-              whileTap={{ scale: 0.9 }}
-              key={reaction}
-              type="button"
-              aria-pressed={active}
-              aria-label={label}
-              onClick={() => toggle.mutate(reaction)}
-              className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm transition-colors ${
-                active
-                  ? "border-primary/60 bg-primary/10"
-                  : "border-border bg-background hover:border-primary/40"
-              }`}
-            >
-              <span className="text-lg">{emoji}</span>
-              <span
-                className={`text-xs ${active ? "text-primary" : "text-muted-foreground"}`}
-              >
-                {q.data?.reactions?.[reaction] ?? 0}
-              </span>
-            </motion.button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function CharacterPoll({ episodeId }: { episodeId: number }) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const q = useEpisodeSocial(episodeId);
-  const [writeIn, setWriteIn] = useState("");
-
-  const vote = useMutation({
-    mutationFn: async (name: string) => {
-      if (!user) throw new Error("Sign in to vote");
-      const clean = name.trim().replace(/\s+/g, " ");
-      if (!clean) return;
-      // One vote per user per episode; voting again switches it.
-      const { error } = await supabase.from("character_votes").upsert(
-        { user_id: user.id, episode_id: episodeId, character_name: clean },
-        { onConflict: "user_id,episode_id" },
-      );
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      setWriteIn("");
-      qc.invalidateQueries({ queryKey: ["episode-social", episodeId] });
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  const entries = q.data?.character_poll ?? [];
-  const total = Math.max(1, q.data?.total_character_votes ?? 0);
-  const myVote = q.data?.my_character_vote?.trim().toLowerCase() ?? null;
-
-  return (
-    <div className="rounded-2xl border border-border bg-card p-6">
-      <div className="mb-4 flex items-center gap-2 text-primary">
-        <Vote className="h-4 w-4" />
-        <span className="text-xs font-semibold uppercase tracking-widest">
-          Fan favorite
-        </span>
-      </div>
-      <div className="space-y-3">
-        {entries.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No votes yet — put someone on the board.
-          </p>
-        )}
-        {entries.map((c) => {
-          const pct = (c.votes / total) * 100;
-          const active = c.name.trim().toLowerCase() === myVote;
-          return (
-            <button
-              key={c.name}
-              type="button"
-              onClick={() => vote.mutate(c.name)}
-              disabled={vote.isPending}
-              className="relative block w-full overflow-hidden rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary/40"
-            >
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${pct}%` }}
-                transition={{ duration: 0.6, ease: "easeOut" }}
-                className={`absolute inset-y-0 left-0 ${
-                  active ? "bg-primary/25" : "bg-primary/10"
-                }`}
-              />
-              <div className="relative flex items-center justify-between text-sm">
-                <span className="font-medium">
-                  {c.name}
-                  {active && (
-                    <span className="ml-2 text-[10px] uppercase tracking-wider text-primary">
-                      your pick
-                    </span>
-                  )}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {c.votes} vote{c.votes === 1 ? "" : "s"}
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-      <form
-        className="mt-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          vote.mutate(writeIn);
-        }}
-      >
-        <input
-          value={writeIn}
-          onChange={(e) => setWriteIn(e.target.value)}
-          maxLength={80}
-          placeholder="Vote for someone else…"
-          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/40"
-        />
-        <Button type="submit" size="sm" disabled={!writeIn.trim() || vote.isPending}>
-          Vote
-        </Button>
-      </form>
-    </div>
-  );
-}
-
-function CommentThread({ episodeId }: { episodeId: number }) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const [text, setText] = useState("");
-  const [pages, setPages] = useState(1);
-
-  const q = useQuery({
-    queryKey: ["comments", episodeId, pages],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_episode_comments", {
-        p_episode_id: episodeId,
-        p_limit: COMMENTS_PAGE_SIZE * pages,
-        p_offset: 0,
-      });
-      if (error) throw error;
-      return (data ?? []) as CommentRow[];
-    },
-    placeholderData: (prev) => prev,
-  });
-
-  const post = useMutation({
-    mutationFn: async () => {
-      if (!user) throw new Error("Sign in to comment");
-      const content = text.trim();
-      if (!content) return;
-      if (content.length > COMMENT_MAX_LENGTH) {
-        throw new Error(`Comments are limited to ${COMMENT_MAX_LENGTH} characters`);
-      }
-      const { error } = await supabase.from("episode_comments").insert({
-        user_id: user.id,
-        episode_id: episodeId,
-        content,
-      });
-      if (error) throw error;
-      setText("");
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["comments", episodeId] }),
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  /** Soft delete: threads keep their shape; RLS restricts to own rows. */
-  const remove = useMutation({
-    mutationFn: async (commentId: string) => {
-      const { error } = await supabase
-        .from("episode_comments")
-        .update({ content: "", deleted_at: new Date().toISOString() })
-        .eq("id", commentId)
-        .eq("user_id", user!.id);
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["comments", episodeId] }),
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  const comments = q.data ?? [];
-  const total = comments[0]?.total_toplevel ?? 0;
-
-  return (
-    <div className="rounded-2xl border border-border bg-card p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-primary">
-          <MessageCircle className="h-4 w-4" />
-          <span className="text-xs font-semibold uppercase tracking-widest">
-            Discussion
-          </span>
-        </div>
-        <span className="text-xs text-muted-foreground">
-          {total} comment{total === 1 ? "" : "s"}
-        </span>
-      </div>
-      <div className="mb-6 flex gap-3">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-          {(user?.email ?? "?").slice(0, 2).toUpperCase()}
-        </div>
-        <div className="flex-1 space-y-2">
-          <Textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Share your take on this episode…"
-            maxLength={COMMENT_MAX_LENGTH}
-            className="min-h-[80px] resize-none bg-background/50"
-          />
-          <div className="flex justify-end">
-            <Button
-              size="sm"
-              onClick={() => post.mutate()}
-              disabled={!text.trim() || post.isPending}
-            >
-              Post
-            </Button>
-          </div>
-        </div>
-      </div>
-      <div className="space-y-4">
-        {comments.length ? (
-          comments.map((c) => {
-            const removed = c.deleted_at !== null;
-            return (
-              <div key={c.id} className="flex gap-3">
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-bold uppercase">
-                  {c.author_name.slice(0, 2)}
-                </div>
-                <div className="min-w-0 flex-1 rounded-xl bg-background/50 p-3">
-                  <div className="mb-1 flex items-center gap-2 text-xs">
-                    <span className="font-medium text-foreground">{c.author_name}</span>
-                    <span className="text-muted-foreground">
-                      {formatDistanceToNow(new Date(c.created_at), { addSuffix: true })}
-                    </span>
-                    {!removed && user?.id === c.user_id && (
-                      <button
-                        type="button"
-                        onClick={() => remove.mutate(c.id)}
-                        className="ml-auto rounded p-1 text-muted-foreground transition-colors hover:text-destructive"
-                        aria-label="Delete your comment"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  {removed ? (
-                    <p className="text-sm italic text-muted-foreground">
-                      Comment removed by its author
-                    </p>
-                  ) : (
-                    <p className="whitespace-pre-wrap break-words text-sm text-foreground/90">
-                      {c.content}
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        ) : (
-          <div className="text-center text-sm text-muted-foreground">
-            No comments yet — be the first.
-          </div>
-        )}
-        {comments.length < total && (
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPages((p) => p + 1)}
-              disabled={q.isFetching}
-            >
-              Load {Math.min(COMMENTS_PAGE_SIZE, total - comments.length)} more
-            </Button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function MovieDetail({
-  show,
-  watchlistStatus,
-  onAddToWatchlist,
-  watchlistPending,
-  isFavorite,
-  onToggleFavorite,
-  favoritePending,
-}: {
-  show: Show;
-  watchlistStatus: string | null;
-  onAddToWatchlist: () => void;
-  watchlistPending: boolean;
-  isFavorite: boolean;
-  onToggleFavorite: () => void;
-  favoritePending: boolean;
-}) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const id = Number(show.id);
-  const bg = backdropUrl(show.backdrop_path);
-
-  /** All watch events for this movie, newest first. Unlike TV (a Set of
-   *  episode ids), movies need the actual rows: rewatches are separate rows
-   *  and each is individually deletable. */
-  const watchesQ = useQuery({
-    enabled: !!user?.id,
-    queryKey: ["movie-watches", id, user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("user_movie_watches")
-        .select("id, watched_at, source")
-        .eq("user_id", user!.id)
-        .eq("show_id", id)
-        .order("watched_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Array<{ id: number; watched_at: string; source: string }>;
-    },
-  });
-
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["movie-watches", id] });
-    qc.invalidateQueries({ queryKey: ["movie-collection"] });
-    qc.invalidateQueries({ queryKey: ["history"] });
-    // The DB trigger flips watchlist status to 'completed' on manual watches
-    // — refetch the entry so the pill reflects it without a reload.
-    qc.invalidateQueries({ queryKey: ["watchlist-entry", id] });
-    qc.invalidateQueries({ queryKey: ["watchlist"] });
-    qc.invalidateQueries({ queryKey: ["user-stats"] });
-  };
-
-  const removeWatch = useMutation({
-    mutationFn: async (watchId: number) => {
-      const { error } = await supabase
-        .from("user_movie_watches")
-        .delete()
-        .eq("id", watchId);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Watch removed");
-      invalidate();
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  const logWatch = useMutation({
-    mutationFn: async () => {
-      if (!user) throw new Error("Not signed in");
-      // Direct insert under RLS, mirroring episode logging. Returning the id
-      // makes Undo delete exactly the row we created. Undo does NOT revert
-      // the trigger's 'completed' status — shelf labels are user-managed,
-      // and guessing the prior status would be a second source of truth.
-      const { data, error } = await supabase
-        .from("user_movie_watches")
-        .insert({ user_id: user.id, show_id: id, watched_at: new Date().toISOString() })
-        .select("id")
-        .single();
-      if (error) throw error;
-      return data.id as number;
-    },
-    onSuccess: (watchId) => {
-      toast.success("Watch logged", {
-        action: { label: "Undo", onClick: () => removeWatch.mutate(watchId) },
-      });
-      invalidate();
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-
-  const watches = watchesQ.data ?? [];
-  const watched = watches.length > 0;
-  const statusLabel =
-    watchlistStatus && watchlistStatus in WATCHLIST_STATUS_LABEL
-      ? WATCHLIST_STATUS_LABEL[watchlistStatus as keyof typeof WATCHLIST_STATUS_LABEL]
-      : null;
-
-  return (
-    <div className="relative min-h-screen">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] overflow-hidden">
-        {bg ? (
-          <>
-            <img
-              src={bg}
-              alt=""
-              className="h-full w-full object-cover object-top"
-              style={{ filter: "blur(2px) brightness(0.55) saturate(1.1)" }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/70 to-background" />
-          </>
-        ) : (
-          <div className="h-full w-full" style={{ background: "var(--gradient-radial-amber)" }} />
-        )}
-      </div>
-
-      <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="grid gap-8 md:grid-cols-[280px_1fr]"
-        >
-          <PosterImage
-            path={show.poster_path}
-            alt={show.name}
-            className="aspect-[2/3] w-full max-w-[280px] rounded-2xl border border-border shadow-[var(--shadow-card)]"
-          />
-          <div className="min-w-0">
-            {show.genres && show.genres.length > 0 && (
-              <div className="mb-3 flex flex-wrap gap-1.5">
-                {show.genres.slice(0, 4).map((g) => (
-                  <span
-                    key={g}
-                    className="rounded-full border border-border bg-card/60 px-2.5 py-0.5 text-[11px] text-muted-foreground backdrop-blur"
-                  >
-                    {g}
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-primary">
-              Movie
-            </div>
-            <h1 className="text-4xl font-semibold tracking-tight text-foreground md:text-5xl">
-              {show.name}
-            </h1>
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-              {show.first_air_date && <span>{show.first_air_date.slice(0, 4)}</span>}
-              {show.runtime_min != null && <span>· {show.runtime_min} min</span>}
-              {show.status && <span>· {show.status}</span>}
-              {statusLabel && watched && (
-                <span className="rounded-full border border-green-500/40 bg-green-500/10 px-2 py-0.5 text-[11px] text-green-400">
-                  {statusLabel}
-                </span>
-              )}
-            </div>
-            {show.overview && (
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
-                {show.overview}
-              </p>
-            )}
-
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Button onClick={() => logWatch.mutate()} disabled={logWatch.isPending}>
-                {logWatch.isPending ? (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                ) : watched ? (
-                  <Play className="mr-1.5 h-4 w-4" />
-                ) : (
-                  <Check className="mr-1.5 h-4 w-4" />
-                )}
-                {watched ? "Watch again" : "Mark watched"}
-              </Button>
-              {!watched && (
-                <Button
-                  variant="outline"
-                  onClick={onAddToWatchlist}
-                  disabled={watchlistPending}
-                  className={
-                    watchlistStatus === "plan_to_watch"
-                      ? "border-primary/50 bg-primary/10 text-primary"
-                      : undefined
-                  }
-                >
-                  <Bookmark
-                    className={`mr-1.5 h-4 w-4 ${watchlistStatus === "plan_to_watch" ? "fill-current" : ""}`}
-                  />
-                  {watchlistStatus === "plan_to_watch" ? "On watchlist" : "Watchlist"}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                onClick={onToggleFavorite}
-                disabled={favoritePending}
-                className={isFavorite ? "border-primary/50 bg-primary/10 text-primary" : undefined}
-              >
-                {favoritePending ? (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                ) : (
-                  <Star className={`mr-1.5 h-4 w-4 ${isFavorite ? "fill-current" : ""}`} />
-                )}
-                {isFavorite ? "Favorited" : "Favorite"}
-              </Button>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Watch history — the movie counterpart of the seasons section. */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.15 }}
-          className="mt-14"
-        >
-          <h2 className="mb-4 text-lg font-semibold tracking-tight">Your watch history</h2>
-          {watchesQ.isLoading ? (
-            <div className="h-24 animate-pulse rounded-2xl bg-muted" />
-          ) : !watched ? (
-            <div className="rounded-2xl border border-border bg-card p-8 text-center">
-              <p className="text-sm text-muted-foreground">
-                You haven't logged this movie yet. Mark it watched and it moves to
-                your collection's Watched shelf.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-2xl border border-border bg-card">
-              <div className="border-b border-border px-5 py-3 text-xs text-muted-foreground">
-                Watched {watches.length} {watches.length === 1 ? "time" : "times"}
-              </div>
-              <ul className="divide-y divide-border">
-                {watches.map((w) => (
-                  <li key={w.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                    <div className="min-w-0 text-sm">
-                      <span className="text-foreground">
-                        {new Date(w.watched_at).toLocaleDateString(undefined, {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </span>
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {formatDistanceToNow(new Date(w.watched_at), { addSuffix: true })}
-                      </span>
-                      {w.source === "tvtime_import" && (
-                        <span className="ml-2 rounded-full border border-border bg-background/60 px-2 py-0.5 text-[10px] text-muted-foreground">
-                          imported
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeWatch.mutate(w.id)}
-                      disabled={removeWatch.isPending}
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
-                      aria-label="Remove this watch"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </motion.section>
       </div>
     </div>
   );

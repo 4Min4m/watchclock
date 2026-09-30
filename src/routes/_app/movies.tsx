@@ -181,8 +181,19 @@ function MoviesPage() {
             {filter ? "Nothing with this status" : "No movies yet"}
           </h3>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Movies you track will appear here, split into watched and unwatched.
+            {filter
+              ? "None of your tracked movies currently have this status."
+              : "Movies you track will appear here, split into watched and unwatched."}
           </p>
+          {filter ? (
+            <Button variant="outline" className="mt-6" onClick={() => setFilter(null)}>
+              Clear filter
+            </Button>
+          ) : (
+            <Button asChild className="mt-6">
+              <Link to="/shows" search={{ mode: "movie" }}>Browse movies</Link>
+            </Button>
+          )}
         </div>
       ) : filter ? (
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
@@ -316,7 +327,7 @@ function MovieCard({
         </div>
       </div>
 
-      <div className="absolute inset-x-3 bottom-14 flex gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute inset-x-3 bottom-14 flex gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
         <Button size="sm" className="flex-1" onClick={onLogWatch} disabled={busy}>
           {watched ? (
             <>
@@ -333,7 +344,7 @@ function MovieCard({
       <button
         type="button"
         onClick={onRemove}
-        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-0 backdrop-blur transition-all hover:bg-destructive hover:text-destructive-foreground group-hover:opacity-100"
+        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-background/80 text-muted-foreground opacity-100 backdrop-blur transition-all hover:bg-destructive hover:text-destructive-foreground md:opacity-0 md:group-hover:opacity-100"
         aria-label="Remove"
       >
         <X className="h-3.5 w-3.5" />

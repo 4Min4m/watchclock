@@ -162,7 +162,7 @@ const addFromTmdb = async (r: TmdbRow) => {
           <div className="fixed inset-0 z-[200] flex items-start justify-center p-4 pt-[6vh] sm:pt-[12vh]">
             <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={close} />
 
-            <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-glow)]">
+            <div className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card">
               <div className="flex items-center gap-3 border-b border-border px-4">
                 <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <input

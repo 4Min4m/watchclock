@@ -40,7 +40,7 @@ function RootErrorComponent({ error }: { error: Error }) {
       <div className="relative w-full max-w-md text-center">
         <div
           className="pointer-events-none absolute inset-0 -z-10 opacity-60"
-          style={{ background: "var(--gradient-radial-amber)" }}
+          style={{ background: "transparent" }}
         />
 
         <div className="mx-auto mb-6 grid h-16 w-16 place-items-center rounded-2xl border border-destructive/40 bg-destructive/10 text-destructive">
@@ -115,13 +115,31 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Track, discover and discuss TV shows in a beautifully cinematic interface." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#0E0E10" },
+      // iOS Safari ignores the web manifest's install prompt entirely — these
+      // are what make "Add to Home Screen" open without browser chrome and
+      // use a sensible title/status bar there.
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      { name: "apple-mobile-web-app-title", content: "Watch'Clock" },
     ],
     links: [
+      // App/body type (Manrope) + numerals/codes/labels (JetBrains Mono),
+      // loaded globally. The marketing display serif (Instrument Serif) is
+      // loaded per-route on the four public pages only.
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap",
+      },
       {
         rel: "stylesheet",
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),
   shellComponent: RootShell,

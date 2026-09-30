@@ -67,10 +67,10 @@ function ResetPasswordPage() {
       >
         <div
           className="pointer-events-none absolute inset-0 -z-10 opacity-60"
-          style={{ background: "var(--gradient-radial-amber)" }}
+          style={{ background: "transparent" }}
         />
 
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-[var(--shadow-card)]">
+        <div className="rounded-3xl border border-border bg-card p-8">
           <div className="mb-6 flex items-center gap-3">
             <Logo className="h-9 w-9" glow />
             <div>

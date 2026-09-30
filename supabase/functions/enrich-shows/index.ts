@@ -34,7 +34,14 @@ const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
 const POSTER_SIZE = "w500";
 const BACKDROP_SIZE = "w1280";
+const PROFILE_SIZE = "w185"; // cast headshots — no need for full poster resolution
 const STILL_SIZE = "w300";
+
+// Second source, matched via imdb_id (already stored from TMDB) — no fuzzy
+// title matching needed. Best-effort only: missing key, no imdb_id, or a
+// failed lookup never blocks the main TMDB enrichment below.
+const OMDB_BASE = "https://www.omdbapi.com";
+const OMDB_API_KEY = Deno.env.get("OMDB_API_KEY"); // <-- set this secret once you have a key
 
 const DEFAULT_BATCH = 12;
 const MAX_BATCH = 15;
@@ -78,6 +85,64 @@ function normalizeTvStatus(status: string | null | undefined): string | null {
       return "Canceled";
     default:
       return status ?? null;
+  }
+}
+
+/** Top-billed cast, with full-URL photos (same convention as poster/backdrop
+ *  — resolved once at enrichment time, not re-derived by the client). */
+function mapCast(credits: TmdbCredits | undefined): Array<{ name: string; character: string; profile_path: string | null }> {
+  if (!credits) return [];
+  return [...credits.cast]
+    .sort((a, b) => a.order - b.order)
+    .slice(0, 10)
+    .map((c) => ({
+      name: c.name,
+      character: c.character,
+      profile_path: img(c.profile_path, PROFILE_SIZE),
+    }));
+}
+
+function directorFromCredits(credits: TmdbCredits | undefined): string | null {
+  return credits?.crew.find((c) => c.job === "Director")?.name ?? null;
+}
+
+interface OmdbResponse {
+  Response: "True" | "False";
+  Awards?: string;
+  Ratings?: Array<{ Source: string; Value: string }>;
+}
+
+/**
+ * Best-effort OMDb lookup by IMDb id. Returns null (never throws) if the
+ * key isn't set yet, there's no imdb_id to look up, the network call fails,
+ * or OMDb has no entry for it — none of that should ever block the main
+ * TMDB enrichment this runs alongside.
+ */
+async function fetchOmdbExtras(
+  imdbId: string | null,
+): Promise<{ awards_summary: string | null; external_ratings: Record<string, string> | null } | null> {
+  if (!OMDB_API_KEY || !imdbId) return null;
+  try {
+    const url = `${OMDB_BASE}/?i=${encodeURIComponent(imdbId)}&apikey=${OMDB_API_KEY}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as OmdbResponse;
+    if (data.Response !== "True") return null;
+
+    const ratings: Record<string, string> = {};
+    for (const r of data.Ratings ?? []) {
+      if (r.Source === "Internet Movie Database") ratings.imdb = r.Value;
+      else if (r.Source === "Rotten Tomatoes") ratings.rotten_tomatoes = r.Value;
+      else if (r.Source === "Metacritic") ratings.metacritic = r.Value;
+    }
+
+    return {
+      awards_summary: data.Awards && data.Awards !== "N/A" ? data.Awards : null,
+      external_ratings: Object.keys(ratings).length > 0 ? ratings : null,
+    };
+  } catch (err) {
+    console.error(`OMDb lookup failed for ${imdbId}:`, err instanceof Error ? err.message : err);
+    return null;
   }
 }
 
@@ -183,6 +248,21 @@ interface TvSeason {
     still_path: string | null;
   }>;
 }
+interface TmdbCastMember {
+  name: string;
+  character: string;
+  profile_path: string | null;
+  order: number;
+}
+interface TmdbCrewMember {
+  name: string;
+  job: string;
+}
+interface TmdbCredits {
+  cast: TmdbCastMember[];
+  crew: TmdbCrewMember[];
+}
+
 interface TvDetails {
   id: number;
   name: string;
@@ -193,6 +273,11 @@ interface TvDetails {
   backdrop_path: string | null;
   genres: Array<{ name: string }>;
   seasons: TvSeason[];
+  vote_average: number | null;
+  tagline: string | null;
+  networks: Array<{ name: string }>;
+  created_by: Array<{ name: string }>;
+  credits?: TmdbCredits;
   external_ids?: { imdb_id?: string | null };
   [key: `season/${number}`]: TvSeason | undefined;
 }
@@ -207,6 +292,9 @@ interface MovieDetails {
   genres: Array<{ name: string }>;
   runtime: number | null;
   imdb_id: string | null;
+  vote_average: number | null;
+  tagline: string | null;
+  credits?: TmdbCredits;
 }
 
 // ---------------------------------------------------------------------------
@@ -293,7 +381,8 @@ async function resolveMedia(show: ClaimedShow): Promise<Resolution | null> {
 // Enrichment paths
 // ---------------------------------------------------------------------------
 async function enrichMovie(admin: SupabaseClient, show: ClaimedShow, tmdbId: number) {
-  const m = await tmdb<MovieDetails>(`/movie/${tmdbId}`);
+  const m = await tmdb<MovieDetails>(`/movie/${tmdbId}`, { append_to_response: "credits" });
+  const omdb = await fetchOmdbExtras(m.imdb_id);
   const { error } = await admin
     .from("shows")
     .update({
@@ -308,6 +397,12 @@ async function enrichMovie(admin: SupabaseClient, show: ClaimedShow, tmdbId: num
       backdrop_path: img(m.backdrop_path, BACKDROP_SIZE),
       genres: m.genres.map((g) => g.name),
       runtime_min: m.runtime && m.runtime > 0 ? m.runtime : null,
+      vote_average: m.vote_average ?? null,
+      tagline: m.tagline || null,
+      director: directorFromCredits(m.credits),
+      cast_members: mapCast(m.credits),
+      awards_summary: omdb?.awards_summary ?? null,
+      external_ratings: omdb?.external_ratings ?? null,
       metadata_source: "tmdb",
       needs_enrichment: false,
       enrichment_error: null,
@@ -320,8 +415,9 @@ async function enrichMovie(admin: SupabaseClient, show: ClaimedShow, tmdbId: num
 
 async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number) {
   const details = await tmdb<TvDetails>(`/tv/${tmdbId}`, {
-    append_to_response: "external_ids",
+    append_to_response: "external_ids,credits",
   });
+  const omdb = await fetchOmdbExtras(details.external_ids?.imdb_id ?? null);
 
   const { error: showErr } = await admin
     .from("shows")
@@ -336,6 +432,13 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
       poster_path: img(details.poster_path, POSTER_SIZE),
       backdrop_path: img(details.backdrop_path, BACKDROP_SIZE),
       genres: details.genres.map((g) => g.name),
+      vote_average: details.vote_average ?? null,
+      tagline: details.tagline || null,
+      networks: details.networks.map((n) => n.name),
+      created_by: details.created_by.map((c) => c.name),
+      cast_members: mapCast(details.credits),
+      awards_summary: omdb?.awards_summary ?? null,
+      external_ratings: omdb?.external_ratings ?? null,
       metadata_source: "tmdb",
     })
     .eq("id", show.id);

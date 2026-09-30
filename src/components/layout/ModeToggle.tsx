@@ -47,7 +47,7 @@ export function ModeToggle() {
     if (dest) {
       navigate({ to: dest, search: { mode: next } });
     } else {
-      navigate({ to: ".", search: (prev) => ({ ...prev, mode: next }) });
+      navigate({ to: ".", search: (prev: { mode: AppMode }) => ({ ...prev, mode: next }) });
     }
   };
 

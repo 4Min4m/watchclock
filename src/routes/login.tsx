@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Clapperboard, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { useAuth } from "@/lib/auth";
+import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,15 +123,24 @@ async function sendReset() {
     setError(null);
     setLoading(true);
     const fn = mode === "signin" ? signIn : signUp;
-    const { error } = await fn(email, password);
+    const result = await fn(email, password);
     setLoading(false);
-    if (error) {
-      setError(toMessage(error));
+    if (result.error) {
+      setError(toMessage(result.error));
       return;
     }
     if (mode === "signup") {
+      if ("alreadyRegistered" in result && result.alreadyRegistered) {
+        // This email already has a confirmed account — likely via Google.
+        // No new account was created, so don't imply one was.
+        setError(
+          "An account with this email already exists. Try signing in — if you used Google before, use \"Continue with Google\" instead of a password.",
+        );
+        return;
+      }
       setError("Check your email to confirm your account, then sign in.");
       setMode("signin");
+      track("sign_up_completed", { method: "email" });
       return;
     }
     navigate({ to: nextPath });
@@ -142,10 +152,10 @@ async function sendReset() {
       <div className="pointer-events-none absolute inset-0">
         <div
           className="absolute inset-0 opacity-70"
-          style={{ background: "var(--gradient-radial-amber)" }}
+          style={{ background: "transparent" }}
         />
         <div className="absolute -left-40 top-1/3 h-96 w-96 rounded-full bg-primary/20 blur-3xl" />
-        <div className="absolute -right-40 bottom-1/4 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
+        <div className="absolute -right-40 bottom-1/4 h-96 w-96 rounded-full bg-transparent" />
         <div
           className="absolute inset-0 opacity-[0.04]"
           style={{
@@ -177,7 +187,7 @@ async function sendReset() {
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ delay: 0.1, duration: 0.5 }}
-            className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground amber-glow"
+            className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground"
           >
             <Clapperboard className="h-7 w-7" />
           </motion.div>
@@ -189,7 +199,7 @@ async function sendReset() {
           </p>
         </div>
 
-        <div className="glass rounded-2xl p-8 shadow-[var(--shadow-card)]">
+        <div className="glass rounded-2xl p-8">
           <div className="mb-6 flex gap-1 rounded-lg bg-muted p-1">
             {(["signin", "signup"] as const).map((m) => (
               <button
@@ -314,7 +324,7 @@ async function sendReset() {
               <Button
                 type="submit"
                 disabled={loading}
-                className="h-11 w-full text-base font-medium amber-glow"
+                className="h-11 w-full text-base font-medium"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
