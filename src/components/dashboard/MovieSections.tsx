@@ -117,13 +117,14 @@ export function MovieSections({ userId }: { userId?: string }) {
         </section>
       )}
 
-      {/* No inline grid — /movies IS the full collection view, already cached. */}
+      {/* No inline grid — the Library (movie mode) is the full collection view.
+          It used to point at the legacy /movies page. */}
       <div className="flex flex-col items-center gap-2">
         <div className="text-xs text-muted-foreground">
           {items.length} movies in your collection
         </div>
         <Button variant="outline" asChild>
-          <Link to="/movies">View your whole collection</Link>
+          <Link to="/watchlist" search={{ filter: "all" }}>View your whole collection</Link>
         </Button>
       </div>
     </>

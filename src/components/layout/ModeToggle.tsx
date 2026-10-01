@@ -1,4 +1,4 @@
-import { getRouteApi, useNavigate, useRouterState } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Tv, Film } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -7,24 +7,23 @@ import type { AppMode } from "@/routes/_app";
 
 const appRoute = getRouteApi("/_app");
 
-/** Surfaces with a different-ROUTE counterpart in the other mode. Everything
- *  else stays put — /shows is already param-driven, and dashboard/history
- *  become mode-aware in later steps rather than moving. */
-function counterpartFor(pathname: string, next: AppMode): "/movies" | "/watchlist" | null {
-  if (next === "movie" && pathname.startsWith("/watchlist")) return "/movies";
-  if (next === "tv" && pathname.startsWith("/movies")) return "/watchlist";
-  return null;
-}
-
 interface TypeCounts {
   tv_count: number;
   movie_count: number;
 }
 
-export function ModeToggle() {
+/**
+ * TV / Movies segmented control. Lives in the headers of the three pages that
+ * the mode actually affects (Up next, Library, Browse) — not in the global
+ * header, where it did nothing on Calendar/Friends/Profile/Settings.
+ *
+ * It only flips the app-wide ?mode param and stays on the current page. (It
+ * used to redirect Library → the legacy /movies page in Movie mode, bypassing
+ * the redesigned movie Library at /watchlist.)
+ */
+export function ModeToggle({ className = "" }: { className?: string }) {
   const { mode } = appRoute.useSearch();
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { user } = useAuth();
 
   const counts = useQuery({
@@ -43,16 +42,15 @@ export function ModeToggle() {
 
   const switchTo = (next: AppMode) => {
     if (next === mode) return;
-    const dest = counterpartFor(pathname, next);
-    if (dest) {
-      navigate({ to: dest, search: { mode: next } });
-    } else {
-      navigate({ to: ".", search: (prev: { mode: AppMode }) => ({ ...prev, mode: next }) });
-    }
+    navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, mode: next }),
+      resetScroll: false,
+    });
   };
 
   return (
-    <div className="flex w-full min-w-0 rounded-full border border-border bg-card p-1">
+    <div className={`flex w-[220px] min-w-0 max-w-full rounded-full border border-border bg-card p-1 ${className}`}>
       <ModeTab
         active={mode === "tv"}
         icon={<Tv className="h-3.5 w-3.5" />}
@@ -100,7 +98,7 @@ function ModeTab({
       <span className="truncate">{label}</span>
       {count !== undefined && (
         <span
-          className={`hidden shrink-0 text-[10px] tabular-nums lg:inline ${
+          className={`hidden shrink-0 text-[10px] tabular-nums sm:inline ${
             active ? "text-primary/70" : "text-muted-foreground/70"
           }`}
         >

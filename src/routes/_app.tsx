@@ -4,9 +4,11 @@ import {
   redirect,
   retainSearchParams,
 } from "@tanstack/react-router";
+import type { SearchSchemaInput } from "@tanstack/react-router";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { LogWatchSheet } from "@/components/layout/LogWatchSheet";
+import { UniversalSearch } from "@/components/layout/UniversalSearch";
+import { OpenSearchProvider } from "@/components/layout/search-context";
 import { supabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
 
@@ -24,7 +26,12 @@ function storedMode(): AppMode {
 
 export const Route = createFileRoute("/_app")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): { mode: AppMode } => ({
+  // INPUT type is `mode?` (SearchSchemaInput marker), OUTPUT is `mode`
+  // (always resolved). Without the optional input, every <Link>/navigate to
+  // an _app child was typed as requiring `search: { mode }` — ~50 tsc errors
+  // that retainSearchParams (a runtime middleware) can't satisfy at the type
+  // level.
+  validateSearch: (search: { mode?: AppMode } & SearchSchemaInput): { mode: AppMode } => ({
     mode:
       search.mode === "movie" ? "movie"
       : search.mode === "tv" ? "tv"
@@ -47,7 +54,8 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const { mode } = Route.useSearch();
-  const [logOpen, setLogOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchSeed, setSearchSeed] = useState("");
 
   // Persistence only (theme swap removed). This effect must survive — it's
   // what makes storedMode() work for fresh tabs with no ?mode in the URL.
@@ -56,20 +64,27 @@ function AppLayout() {
   }, [mode]);
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-background text-foreground">
-      <Sidebar onLogOpen={() => setLogOpen(true)} />
+    <OpenSearchProvider
+      value={(initialTerm?: string) => {
+        setSearchSeed(initialTerm ?? "");
+        setSearchOpen(true);
+      }}
+    >
+      <div className="flex min-h-screen w-full overflow-x-hidden bg-background text-foreground">
+        <Sidebar />
 
-      {/* Desktop: header + scrolling main. Mobile: main only, with bottom
-          padding so the fixed tab bar never covers content. Nothing here is
-          position:fixed except the tab bar itself. */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader onLogOpen={() => setLogOpen(true)} />
-        <main className="min-w-0 flex-1 pb-[92px] md:pb-0">
-          <Outlet />
-        </main>
+        {/* Desktop: header + scrolling main. Mobile: main only, with bottom
+            padding so the fixed tab bar never covers content. Nothing here is
+            position:fixed except the tab bar itself. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AppHeader />
+          <main className="min-w-0 flex-1 pb-[92px] md:pb-0">
+            <Outlet />
+          </main>
+        </div>
+
+        <UniversalSearch open={searchOpen} onOpenChange={setSearchOpen} initialTerm={searchSeed} />
       </div>
-
-      <LogWatchSheet open={logOpen} onOpenChange={setLogOpen} />
-    </div>
+    </OpenSearchProvider>
   );
 }

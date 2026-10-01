@@ -1,8 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
-  Play, Library as LibraryIcon, CalendarDays, Users, Upload, Settings,
-  LogOut, Plus,
+  Play, Library as LibraryIcon, Compass, CalendarDays, Users, Upload, Settings,
+  LogOut, Search,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,10 +10,13 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatar } from "@/lib/avatars";
 import { Logo } from "@/components/brand/Logo";
+import { useOpenSearch } from "@/components/layout/search-context";
 
 /**
- * Redesigned navigation: nine flat items collapse to four primary destinations
- * plus two secondary (Import, Settings). Route paths are unchanged — the TV
+ * Navigation: five primary destinations plus two secondary (Import, Settings).
+ * Browse (/shows, the catalog) is its own destination again — it used to be
+ * folded under Library's active state, so the rail said "Library" while the
+ * user was looking at the catalog. Route paths are unchanged — the TV
  * Time-refugee IA is expressed through labels/grouping, not renames — so the
  * "Library" tab still lives at /watchlist (which absorbs History/Movies) and
  * "Friends" at /feed. Mode + global search moved to the top header
@@ -25,11 +28,18 @@ interface NavItem {
   icon: LucideIcon;
   /** Extra path prefixes that should also light this item up as active. */
   alsoActiveOn?: string[];
+  /** Match `to` exactly instead of as a prefix. Browse needs this: /shows/$slug
+   *  (a title's detail page) is not "in" Browse — users land there from Up
+   *  next, Library, Calendar, Friends and search alike. */
+  exact?: boolean;
+  /** Shown in the desktop rail but not the mobile tab bar (5-slot limit). */
+  desktopOnly?: boolean;
 }
 
 const PRIMARY: NavItem[] = [
   { to: "/dashboard", label: "Up next", icon: Play },
-  { to: "/watchlist", label: "Library", icon: LibraryIcon, alsoActiveOn: ["/history", "/movies", "/shows"] },
+  { to: "/watchlist", label: "Library", icon: LibraryIcon, alsoActiveOn: ["/history", "/movies"] },
+  { to: "/shows", label: "Browse", icon: Compass, exact: true, desktopOnly: true },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/feed", label: "Friends", icon: Users },
 ];
@@ -40,19 +50,21 @@ const SECONDARY: NavItem[] = [
 ];
 
 function isActive(pathname: string, item: NavItem): boolean {
-  const hit = (p: string) => pathname === p || pathname.startsWith(p + "/");
+  const norm = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const hit = (p: string) => norm === p || norm.startsWith(p + "/");
+  if (item.exact) return norm === item.to;
   return hit(item.to) || (item.alsoActiveOn?.some(hit) ?? false);
 }
 
 /* ── Desktop rail + mobile bottom tab bar ─────────────────────────────── */
 
-export function Sidebar({ onLogOpen }: { onLogOpen: () => void }) {
+export function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
     <>
       <DesktopRail pathname={pathname} />
-      <MobileTabBar pathname={pathname} onLogOpen={onLogOpen} />
+      <MobileTabBar pathname={pathname} />
     </>
   );
 }
@@ -182,17 +194,18 @@ function UserCard() {
   );
 }
 
-/* ── Mobile bottom tab bar with centre Log action ─────────────────────── */
+/* ── Mobile bottom tab bar with centre Search action ──────────────────── */
 
-function MobileTabBar({
-  pathname,
-  onLogOpen,
-}: {
-  pathname: string;
-  onLogOpen: () => void;
-}) {
-  const left = PRIMARY.slice(0, 2);
-  const right = PRIMARY.slice(2);
+/**
+ * Four tabs + a centre Search button. Browse isn't a tab here (a sixth slot
+ * doesn't fit a 375px screen legibly); on mobile it's reached through search,
+ * whose empty state links to the catalog, and via the Up next header.
+ */
+function MobileTabBar({ pathname }: { pathname: string }) {
+  const openSearch = useOpenSearch();
+  const tabs = PRIMARY.filter((i) => !i.desktopOnly);
+  const left = tabs.slice(0, 2);
+  const right = tabs.slice(2);
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-between border-t border-border bg-[#101014] px-3 pt-[9px] md:hidden"
@@ -204,14 +217,14 @@ function MobileTabBar({
 
       <button
         type="button"
-        onClick={onLogOpen}
+        onClick={() => openSearch()}
         className="flex w-[62px] shrink-0 flex-col items-center"
-        aria-label="Log a watch"
+        aria-label="Search"
       >
         <span className="-mt-[22px] grid h-[54px] w-[54px] place-items-center rounded-[17px] bg-primary text-primary-foreground shadow-lg">
-          <Plus className="h-6 w-6" strokeWidth={2.5} />
+          <Search className="h-6 w-6" strokeWidth={2.5} />
         </span>
-        <span className="mt-1 text-[10.5px] font-normal text-faint-foreground">Log</span>
+        <span className="mt-1 text-[10.5px] font-normal text-faint-foreground">Search</span>
       </button>
 
       {right.map((item) => (

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Globe, Loader2, Search, Tv, User as UserIcon } from "lucide-react";
+import { Compass, Globe, Loader2, Search, Tv, User as UserIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatar } from "@/lib/avatars";
 import { showSlug } from "@/lib/types";
@@ -34,28 +34,47 @@ function useDebounced<T>(value: T, ms = 250): T {
   return v;
 }
 
-export function UniversalSearch() {
-  const [open, setOpen] = useState(false);
+/**
+ * The global search dialog. Controlled: mounted once in the _app layout and
+ * opened via useOpenSearch() (desktop header, mobile centre tab, Browse page)
+ * or ⌘K. Renders no trigger of its own.
+ */
+export function UniversalSearch({
+  open,
+  onOpenChange,
+  initialTerm = "",
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  initialTerm?: string;
+}) {
+  const setOpen = onOpenChange;
   const [term, setTerm] = useState("");
   const debounced = useDebounced(term, 250);
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  // The keydown listener is registered once; read `open` through a ref so the
+  // ⌘K toggle never acts on a stale value.
+  const openRef = useRef(open);
+  openRef.current = open;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        setOpen(!openRef.current);
       }
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [setOpen]);
 
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 30);
-  }, [open]);
+    if (!open) return;
+    if (initialTerm) setTerm(initialTerm);
+    setTimeout(() => inputRef.current?.focus(), 30);
+  }, [open, initialTerm]);
 
   // Lock body scroll when open
   useEffect(() => {
@@ -90,9 +109,13 @@ export function UniversalSearch() {
     [local.data],
   );
 
-  // TMDB fallback only fires when our own catalog is thin on results — avoids
-  // hitting the proxy (and TMDB's rate limit) on queries we already answer.
-  const wantGlobal = ready && !local.isFetching && shows.length < 3;
+  // TMDB runs in PARALLEL with the local search, always. It used to fire only
+  // when the local catalog returned < 3 shows — with a large catalog almost
+  // every query clears that bar on fuzzy matches, so brand-new titles were
+  // never offered. search-tmdb already filters out titles we have, so the
+  // two sections never duplicate. Debounce + the function's 30/min rate
+  // limit bound the cost.
+  const wantGlobal = ready;
 
   const global = useQuery({
     enabled: wantGlobal,
@@ -139,24 +162,17 @@ const addFromTmdb = async (r: TmdbRow) => {
   goShow(String(data), r.name);
 };
 
+  const goBrowse = () => {
+    close();
+    navigate({ to: "/shows" });
+  };
+
   const nothingFound =
     ready && !local.isFetching && !global.isFetching &&
     profiles.length === 0 && shows.length === 0 && (global.data?.length ?? 0) === 0;
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 rounded-full border border-border bg-background/60 px-4 py-2 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-      >
-        <Search className="h-4 w-4" />
-        <span className="hidden sm:inline">Search…</span>
-        <kbd className="ml-2 hidden rounded border border-border px-1.5 py-0.5 text-[10px] md:inline">
-          ⌘K
-        </kbd>
-      </button>
-
       {open &&
         createPortal(
           <div className="fixed inset-0 z-[200] flex items-start justify-center p-4 pt-[6vh] sm:pt-[12vh]">
@@ -179,9 +195,19 @@ const addFromTmdb = async (r: TmdbRow) => {
 
               <div className="max-h-[60vh] overflow-y-auto py-2">
                 {!ready ? (
-                  <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                    Type at least 2 characters to search.
-                  </p>
+                  <div className="px-4 py-6 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      Type at least 2 characters to search.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={goBrowse}
+                      className="mx-auto mt-4 flex items-center gap-2 rounded-[10px] border border-border px-3.5 py-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <Compass className="h-4 w-4" />
+                      Or browse the catalog
+                    </button>
+                  </div>
                 ) : (
                   <>
                     {profiles.length > 0 && (

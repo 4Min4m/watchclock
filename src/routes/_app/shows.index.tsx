@@ -1,13 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Search, SearchX, Sparkles, Tv, Film } from "lucide-react";
+import { Globe, Search, SearchX, Sparkles, Tv, Film } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { PageHeader, SectionHeader } from "@/components/layout/PageHeader";
 import { ShowCard } from "@/components/media/ShowCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { seo } from "@/lib/seo";
-import type { CatalogMode } from "@/components/shows-directory/hooks";
 import {
   useCatalog,
   usePersonalRecommendations,
@@ -15,13 +14,17 @@ import {
   useNewestMovies,
 } from "@/components/shows-directory/hooks";
 import { RecommendationCard } from "@/components/shows-directory/RecommendationCard";
-import { ModeTab, Chip } from "@/components/shows-directory/Controls";
+import { Chip } from "@/components/shows-directory/Controls";
+import { ModeToggle } from "@/components/layout/ModeToggle";
+import { useOpenSearch } from "@/components/layout/search-context";
+
+// TV/Movies is the app-wide ?mode (validated on the _app layout). This page
+// used to re-declare `mode` in its own validateSearch and render a second
+// toggle — two sources of truth for one param.
+const appRoute = getRouteApi("/_app");
 
 export const Route = createFileRoute("/_app/shows/")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): { mode: CatalogMode } => ({
-    mode: search.mode === "movie" ? "movie" : "tv",
-  }),
   head: () => ({ meta: seo({ title: "Browse" }) }),
   component: ShowsDirectory,
 });
@@ -34,8 +37,8 @@ type SortId = (typeof SORTS)[number]["id"];
 
 function ShowsDirectory() {
   const { user } = useAuth();
-  const { mode } = Route.useSearch();
-  const navigate = Route.useNavigate();
+  const { mode } = appRoute.useSearch();
+  const openSearch = useOpenSearch();
   const isMovies = mode === "movie";
 
   const catalog = useCatalog(mode);
@@ -57,9 +60,6 @@ function ShowsDirectory() {
   useEffect(() => {
     setGenre(null);
   }, [mode]);
-
-  const setMode = (m: CatalogMode) =>
-    navigate({ search: (prev: { mode: CatalogMode }) => ({ ...prev, mode: m }), resetScroll: false });
 
   const genres = useMemo(() => {
     const set = new Set<string>();
@@ -92,24 +92,8 @@ function ShowsDirectory() {
             ? "Your movie collection's catalog — everything tracked or waiting."
             : "Explore the entire universe of stories, powered by your recommendation matrix."
         }
+        actions={<ModeToggle />}
       />
-
-      {/* TV / Movies segmented control. Step 2 promotes this into the app
-          shell; the URL contract (?mode=movie) stays identical. */}
-      <div className="mb-6 inline-flex rounded-full border border-border bg-card p-1">
-        <ModeTab
-          active={!isMovies}
-          icon={<Tv className="h-3.5 w-3.5" />}
-          label="TV Shows"
-          onClick={() => setMode("tv")}
-        />
-        <ModeTab
-          active={isMovies}
-          icon={<Film className="h-3.5 w-3.5" />}
-          label="Movies"
-          onClick={() => setMode("movie")}
-        />
-      </div>
 
       <div className="mb-8 space-y-4">
         <div className="relative max-w-xl">
@@ -124,6 +108,14 @@ function ShowsDirectory() {
             className="h-12 rounded-full border-border bg-card pl-11 text-base focus-visible:ring-primary/40"
           />
         </div>
+        <button
+          type="button"
+          onClick={() => openSearch(query.trim())}
+          className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <Globe className="h-3.5 w-3.5" />
+          Not in the catalog? Search TMDB and add it
+        </button>
 
         <div className="flex flex-wrap items-center gap-2">
           <Chip active={!genre} onClick={() => setGenre(null)} label="All" />
@@ -227,8 +219,16 @@ function ShowsDirectory() {
               {isMovies ? "No movies match your filters" : "No shows match your filters"}
             </h3>
             <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-              Try a different search term or genre.
+              {query.trim()
+                ? "It may not be in the WatchClock catalog yet."
+                : "Try a different genre."}
             </p>
+            {query.trim() && (
+              <Button className="mt-6 mr-2" onClick={() => openSearch(query.trim())}>
+                <Globe className="mr-2 h-4 w-4" />
+                Search TMDB for “{query.trim()}”
+              </Button>
+            )}
             {(query.trim() || genre) && (
               <Button
                 variant="outline"

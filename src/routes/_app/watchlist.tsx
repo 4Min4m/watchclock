@@ -1,6 +1,7 @@
 import { createFileRoute, Link, getRouteApi } from "@tanstack/react-router";
+import type { SearchSchemaInput } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Check, ChevronDown, LayoutGrid, List as ListIcon, MoreHorizontal, RotateCcw,
@@ -20,6 +21,7 @@ import { showSlug, WATCHLIST_STATUS_LABEL } from "@/lib/types";
 import { fetchMovieCollection } from "@/lib/movieCollection";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
+import { ModeToggle } from "@/components/layout/ModeToggle";
 
 const appRoute = getRouteApi("/_app");
 
@@ -38,11 +40,20 @@ const TV_FILTERS = new Set(["watching", "not_started", "caught_up", "dropped"]);
 export const Route = createFileRoute("/_app/watchlist")({
   ssr: false,
   head: () => ({ meta: seo({ title: "Library" }) }),
-  validateSearch: (s: Record<string, unknown>): LibSearch => ({
+  // Input params optional (SearchSchemaInput), output fully resolved — so a
+  // bare <Link to="/watchlist"> type-checks and lands on the defaults.
+  // Default filter is "watching", not "all": for a 1,000+ title library "all"
+  // is a wall of rows; what you're actively watching is the useful default.
+  // (Movie mode has no "watching" filter and falls back to all — see
+  // MovieLibrary.)
+  validateSearch: (
+    s: { filter?: LibFilter; sort?: LibSort; view?: LibView } & SearchSchemaInput,
+  ): LibSearch => ({
     filter:
-      TV_FILTERS.has(s.filter as string) || s.filter === "watched" || s.filter === "unwatched"
+      s.filter === "all" || TV_FILTERS.has(s.filter as string) ||
+      s.filter === "watched" || s.filter === "unwatched"
         ? (s.filter as LibFilter)
-        : "all",
+        : "watching",
     sort: s.sort === "title" || s.sort === "progress" ? s.sort : "added",
     view: s.view === "grid" ? "grid" : "list",
   }),
@@ -90,11 +101,14 @@ function PageShell({
 }) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:px-7 md:py-8">
-      <div className="mb-5">
-        <h1 className="text-[22px] font-bold tracking-tight md:text-2xl">Library</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          {count} {count === 1 ? "title" : "titles"} tracked
-        </p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-bold tracking-tight md:text-2xl">Library</h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {count.toLocaleString()} {count === 1 ? "title" : "titles"} tracked
+          </p>
+        </div>
+        <ModeToggle />
       </div>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2">{chips}</div>
@@ -241,6 +255,35 @@ function ListSkeleton() {
   );
 }
 
+/* ── Windowed rendering ────────────────────────────────────────────────
+   The full library is still fetched (the filter-chip counts need every row),
+   but only RENDER_STEP rows are rendered at a time. Rendering 1,000+ animated
+   rows, each with a dropdown menu and a poster, was the expensive part — not
+   the fetch. The window resets whenever mode/filter/sort/view change, tracked
+   by a key rather than an effect so there's no one-frame flash of the old
+   length. */
+const RENDER_STEP = 50;
+
+function useRenderWindow(resetKey: string): [number, () => void] {
+  const [state, setState] = useState({ key: resetKey, n: RENDER_STEP });
+  const n = state.key === resetKey ? state.n : RENDER_STEP;
+  return [n, () => setState({ key: resetKey, n: n + RENDER_STEP })];
+}
+
+function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
+  if (shown >= total) return null;
+  return (
+    <div className="mt-6 flex flex-col items-center gap-2">
+      <Button variant="outline" onClick={onMore}>
+        Load {Math.min(RENDER_STEP, total - shown)} more
+      </Button>
+      <div className="font-mono-labels text-[11px] text-faint-foreground">
+        Showing {shown.toLocaleString()} of {total.toLocaleString()}
+      </div>
+    </div>
+  );
+}
+
 /* ── TV library ───────────────────────────────────────────────────────── */
 
 function TvLibrary() {
@@ -310,6 +353,9 @@ function TvLibrary() {
     return list;
   }, [items, filter, sort]);
 
+  const [limit, showMore] = useRenderWindow(`tv|${filter}|${sort}|${view}`);
+  const visible = rows.slice(0, limit);
+
   const chip = (key: LibFilter, label: string, n: number) => (
     <FilterChip active={filter === key} label={`${label} · ${n}`} to={{ filter: key, sort, view }} />
   );
@@ -319,8 +365,8 @@ function TvLibrary() {
       count={items.length}
       chips={
         <>
-          {chip("all", "All", counts.all)}
           {chip("watching", "Watching", counts.watching)}
+          {chip("all", "All", counts.all)}
           {chip("not_started", "Not started", counts.not_started)}
           {chip("caught_up", "Caught up", counts.caught_up)}
           {chip("dropped", "Dropped", counts.dropped)}
@@ -343,7 +389,7 @@ function TvLibrary() {
         <EmptyLibrary filtered={filter !== "all"} />
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-          {rows.map((it, i) => (
+          {visible.map((it, i) => (
             <GridCard key={it.item_id} i={i} showId={it.show_id} name={it.show_name}
               poster={it.poster_path} meta={`${it.watched_count}/${it.aired_count}`} />
           ))}
@@ -351,13 +397,14 @@ function TvLibrary() {
       ) : (
         <div>
           <ColumnHead cols="grid-cols-[1fr_130px_120px_110px]" labels={["Title", "Progress", "Added", "Status"]} />
-          {rows.map((it, i) => (
+          {visible.map((it, i) => (
             <TvRow key={it.item_id} i={i} it={it} pct={pct(it)}
               onStatus={(status) => setStatus.mutate({ id: it.item_id, status })}
               onRemove={() => remove.mutate(it.item_id)} />
           ))}
         </div>
       )}
+      {!q.isLoading && <LoadMore shown={visible.length} total={rows.length} onMore={showMore} />}
     </PageShell>
   );
 }
@@ -459,8 +506,13 @@ function MovieLibrary() {
     return list;
   }, [items, filter, sort]);
 
+  const [limit, showMore] = useRenderWindow(`movie|${filter}|${sort}|${view}`);
+  const visible = rows.slice(0, limit);
+
+  // Active state uses the RESOLVED filter: the URL may still say "watching"
+  // (the TV default), which movie mode shows as All.
   const chip = (key: LibFilter, label: string, n: number) => (
-    <FilterChip active={search.filter === key} label={`${label} · ${n}`} to={{ filter: key, sort, view }} />
+    <FilterChip active={filter === key} label={`${label} · ${n}`} to={{ filter: key, sort, view }} />
   );
 
   return (
@@ -490,7 +542,7 @@ function MovieLibrary() {
         <EmptyLibrary filtered={filter !== "all"} />
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-          {rows.map((m, i) => (
+          {visible.map((m, i) => (
             <GridCard key={m.item_id} i={i} showId={m.show_id} name={m.show_name} poster={m.poster_path}
               meta={m.watch_count > 0 ? `Seen ${m.watch_count}x` : "Not watched"} />
           ))}
@@ -498,11 +550,12 @@ function MovieLibrary() {
       ) : (
         <div>
           <ColumnHead cols="grid-cols-[1fr_130px_120px_110px]" labels={["Title", "Status", "Last watched", ""]} />
-          {rows.map((m, i) => (
+          {visible.map((m, i) => (
             <MovieRow key={m.item_id} i={i} m={m} onLog={() => logWatch.mutate(m.show_id)} pending={logWatch.isPending} />
           ))}
         </div>
       )}
+      {!q.isLoading && <LoadMore shown={visible.length} total={rows.length} onMore={showMore} />}
     </PageShell>
   );
 }

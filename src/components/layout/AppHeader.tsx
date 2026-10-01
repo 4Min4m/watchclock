@@ -1,27 +1,24 @@
-import { Check } from "lucide-react";
-import { ModeToggle } from "@/components/layout/ModeToggle";
-import { UniversalSearch } from "@/components/layout/UniversalSearch";
+import { Search } from "lucide-react";
+import { useOpenSearch } from "@/components/layout/search-context";
 
 /**
- * The desktop main-column header. The TV/Movies segmented control and global
- * search moved here from the rail, and the primary "Log a watch" action lives
- * on the right. Hidden on mobile, where those roles are covered by the bottom
- * tab bar (Log) and each page's own compact header (search).
+ * Desktop main-column header: global search only. The TV/Movies toggle moved
+ * into the headers of the pages it actually affects (Up next, Library,
+ * Browse), and the "Log a watch" button was removed — it duplicated Up next.
+ * Hidden on mobile, where the centre tab of the bottom bar opens search.
  */
-export function AppHeader({ onLogOpen }: { onLogOpen: () => void }) {
+export function AppHeader() {
+  const openSearch = useOpenSearch();
   return (
-    <header className="hidden items-center gap-3 border-b border-border px-7 py-[18px] md:flex">
-      <ModeToggle />
-      <div className="min-w-0 flex-1">
-        <UniversalSearch />
-      </div>
+    <header className="hidden items-center border-b border-border px-7 py-[14px] md:flex">
       <button
         type="button"
-        onClick={onLogOpen}
-        className="flex h-9 shrink-0 items-center gap-2 rounded-[10px] bg-primary px-4 text-[13px] font-bold text-primary-foreground transition-colors hover:bg-[#E3B765]"
+        onClick={() => openSearch()}
+        className="flex h-10 w-full max-w-xl items-center gap-2.5 rounded-[10px] border border-border bg-card px-3.5 text-left text-[13px] text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground"
       >
-        <Check className="h-4 w-4" />
-        Log a watch
+        <Search className="h-4 w-4 shrink-0" />
+        <span className="flex-1 truncate">Search shows, movies and people…</span>
+        <kbd className="rounded border border-border px-1.5 py-0.5 font-mono-labels text-[10px]">⌘K</kbd>
       </button>
     </header>
   );

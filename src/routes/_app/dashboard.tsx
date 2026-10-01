@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { StatsStrip } from "@/components/dashboard/StatsStrip";
 import { TvSections } from "@/components/dashboard/TvSections";
 import { MovieSections } from "@/components/dashboard/MovieSections";
+import { ModeToggle } from "@/components/layout/ModeToggle";
 import { seo } from "@/lib/seo";
 
 // The mode lives on the _app layout's validated search params.
@@ -82,10 +83,14 @@ function Dashboard() {
               : "Pick up where you left off and keep your library in sync."}
           </p>
         </div>
-        <Button asChild variant="outline">
-          {/* retainSearchParams on the _app layout carries ?mode automatically. */}
-          <Link to="/shows">Browse directory</Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <ModeToggle />
+          {/* Desktop reaches Browse from the rail; mobile has no Browse tab,
+              so the shortcut stays here for small screens only. */}
+          <Button asChild variant="outline" className="md:hidden">
+            <Link to="/shows">Browse</Link>
+          </Button>
+        </div>
       </motion.header>
 
       <StatsStrip userId={user?.id} mode={mode} />
