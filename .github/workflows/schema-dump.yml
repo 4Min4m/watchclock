@@ -1,0 +1,37 @@
+# Manual-only: dumps the STRUCTURE of the public schema (tables, functions,
+# triggers, RLS policies, indexes, grants) — no row data — as a downloadable
+# artifact. Run from GitHub → Actions → "Schema dump" → Run workflow.
+#
+# Needs one repository secret, SUPABASE_DB_URL: the *Session pooler*
+# connection string from Supabase → Connect (GitHub runners have no IPv6, so
+# the direct db.<ref>.supabase.co host won't connect). It stays in GitHub;
+# it is never printed or uploaded.
+name: Schema dump
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump public schema (structure only)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db dump --db-url "$SUPABASE_DB_URL" --schema public -f schema.sql
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema
+          path: schema.sql
+          # Short-lived on purpose: on a public repo, artifacts are visible to
+          # any signed-in GitHub user while they exist.
+          retention-days: 1

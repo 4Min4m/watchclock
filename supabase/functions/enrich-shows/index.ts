@@ -362,7 +362,13 @@ function prepareQuery(rawName: string): { query: string; year: string | null } {
   return { query: trimmed, year: null };
 }
 
-async function resolveMedia(show: ClaimedShow): Promise<Resolution | null> {
+/**
+ * `seriesOnly`: the row already has episodes (imported watch history), so it
+ * IS a series — a movie match can only be wrong, and enrichMovie would be
+ * refused by trg_shows_type_flip_guard anyway (burning an attempt each run,
+ * as "Monster (2022)" did against a 2023 film of the same name).
+ */
+async function resolveMedia(show: ClaimedShow, seriesOnly = false): Promise<Resolution | null> {
   if (show.tmdb_id !== null && (show.type === "tv" || show.type === "movie")) {
     return { media: show.type, tmdbId: show.tmdb_id, matchedTitle: show.name };
   }
@@ -375,7 +381,7 @@ async function resolveMedia(show: ClaimedShow): Promise<Resolution | null> {
       if (found.tv_results.length > 0) {
         return { media: "tv", tmdbId: found.tv_results[0].id, matchedTitle: found.tv_results[0].name };
       }
-      if (found.movie_results.length > 0) {
+      if (!seriesOnly && found.movie_results.length > 0) {
         return { media: "movie", tmdbId: found.movie_results[0].id, matchedTitle: found.movie_results[0].title };
       }
     } catch (err) {
@@ -390,7 +396,7 @@ async function resolveMedia(show: ClaimedShow): Promise<Resolution | null> {
   if (year) params.year = year;
   const search = await tmdb<MultiSearchResponse>("/search/multi", params);
   const candidates = search.results.filter(
-    (r) => r.media_type === "tv" || r.media_type === "movie",
+    (r) => r.media_type === "tv" || (!seriesOnly && r.media_type === "movie"),
   );
   if (candidates.length === 0) return null;
 
@@ -720,7 +726,12 @@ Deno.serve(async (req) => {
     for (const show of shows) {
       const { query, year } = prepareQuery(show.name);
       try {
-        const resolution = await resolveMedia(show);
+        const { count: epCount, error: epErr } = await admin
+          .from("episodes")
+          .select("id", { count: "exact", head: true })
+          .eq("show_id", show.id);
+        if (epErr) throw new Error(`episode count failed: ${epErr.message}`);
+        const resolution = await resolveMedia(show, (epCount ?? 0) > 0);
         if (!resolution) {
           const detail = `No TMDB match for "${show.name}" (query="${query}"${year ? `, year=${year}` : ""})`;
           console.log(`[enrich-shows] not_found: ${detail}`);

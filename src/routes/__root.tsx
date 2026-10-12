@@ -26,14 +26,19 @@ import { Sentry } from "@/lib/sentry";
  * swallows the error once it renders this. So we capture explicitly on mount,
  * or these crashes would be invisible in telemetry.
  */
-function RootErrorComponent({ error }: { error: Error }) {
+function RootErrorComponent({ error: raw }: { error: unknown }) {
   const router = useRouter();
+  // The router types `error` as unknown (anything can be thrown, not just
+  // Error). Normalize once so the message/stack rendering below stays safe.
+  const error = raw instanceof Error ? raw : new Error(String(raw));
 
   useEffect(() => {
     Sentry.captureException(error, {
       tags: { boundary: "root" },
     });
-  }, [error]);
+    // keyed on the raw value: `error` may be a fresh wrapper each render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raw]);
 
   return (
     <div className="grid min-h-screen place-items-center bg-background px-6 text-foreground">
