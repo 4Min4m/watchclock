@@ -43,6 +43,12 @@ const STILL_SIZE = "w300";
 const OMDB_BASE = "https://www.omdbapi.com";
 const OMDB_API_KEY = Deno.env.get("OMDB_API_KEY"); // <-- set this secret once you have a key
 
+// OMDb's free key allows 1,000 requests/day. The backfill cron runs every 30
+// minutes × OMDB_BACKFILL_BATCH = 720/day, leaving headroom for the OMDb call
+// each regular enrichment makes.
+const OMDB_BACKFILL_BATCH = 15;
+const OMDB_PACE_MS = 150;
+
 const DEFAULT_BATCH = 12;
 const MAX_BATCH = 15;
 const MAX_ATTEMPTS = 5;
@@ -108,26 +114,40 @@ function directorFromCredits(credits: TmdbCredits | undefined): string | null {
 
 interface OmdbResponse {
   Response: "True" | "False";
+  Error?: string;
   Awards?: string;
   Ratings?: Array<{ Source: string; Value: string }>;
 }
 
 /**
- * Best-effort OMDb lookup by IMDb id. Returns null (never throws) if the
- * key isn't set yet, there's no imdb_id to look up, the network call fails,
- * or OMDb has no entry for it — none of that should ever block the main
- * TMDB enrichment this runs alongside.
+ * Outcome of one OMDb lookup. The distinction matters:
+ *  - "ok" / "none": OMDb answered. Write what it said (possibly nulls) and
+ *    stamp omdb_checked_at so the backfill never asks again.
+ *  - "limit" / "unavailable": OMDb did NOT answer (daily quota hit, no key,
+ *    network). Write NOTHING — the old code wrote nulls here, so a quota hit
+ *    during a re-enrichment silently erased ratings that were already stored.
  */
-async function fetchOmdbExtras(
-  imdbId: string | null,
-): Promise<{ awards_summary: string | null; external_ratings: Record<string, string> | null } | null> {
-  if (!OMDB_API_KEY || !imdbId) return null;
+type OmdbOutcome =
+  | { status: "ok"; awards_summary: string | null; external_ratings: Record<string, string> | null }
+  | { status: "none" }
+  | { status: "limit" }
+  | { status: "unavailable" };
+
+async function fetchOmdbExtras(imdbId: string | null): Promise<OmdbOutcome> {
+  if (!OMDB_API_KEY || !imdbId) return { status: "unavailable" };
   try {
     const url = `${OMDB_BASE}/?i=${encodeURIComponent(imdbId)}&apikey=${OMDB_API_KEY}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
+    if (res.status === 401) {
+      // OMDb answers the daily-quota error with 401 + "Request limit reached!"
+      const body = (await res.json().catch(() => null)) as OmdbResponse | null;
+      return /limit/i.test(body?.Error ?? "") ? { status: "limit" } : { status: "unavailable" };
+    }
+    if (!res.ok) return { status: "unavailable" };
     const data = (await res.json()) as OmdbResponse;
-    if (data.Response !== "True") return null;
+    if (data.Response !== "True") {
+      return /limit/i.test(data.Error ?? "") ? { status: "limit" } : { status: "none" };
+    }
 
     const ratings: Record<string, string> = {};
     for (const r of data.Ratings ?? []) {
@@ -135,15 +155,30 @@ async function fetchOmdbExtras(
       else if (r.Source === "Rotten Tomatoes") ratings.rotten_tomatoes = r.Value;
       else if (r.Source === "Metacritic") ratings.metacritic = r.Value;
     }
-
     return {
+      status: "ok",
       awards_summary: data.Awards && data.Awards !== "N/A" ? data.Awards : null,
       external_ratings: Object.keys(ratings).length > 0 ? ratings : null,
     };
   } catch (err) {
     console.error(`OMDb lookup failed for ${imdbId}:`, err instanceof Error ? err.message : err);
-    return null;
+    return { status: "unavailable" };
   }
+}
+
+/** Columns to write for an OMDb outcome — empty when OMDb didn't answer. */
+function omdbFields(o: OmdbOutcome): Record<string, unknown> {
+  if (o.status === "ok") {
+    return {
+      awards_summary: o.awards_summary,
+      external_ratings: o.external_ratings,
+      omdb_checked_at: new Date().toISOString(),
+    };
+  }
+  if (o.status === "none") {
+    return { omdb_checked_at: new Date().toISOString() };
+  }
+  return {};
 }
 
 function json(body: unknown, status: number): Response {
@@ -278,7 +313,7 @@ interface TvDetails {
   networks: Array<{ name: string }>;
   created_by: Array<{ name: string }>;
   credits?: TmdbCredits;
-  external_ids?: { imdb_id?: string | null };
+  external_ids?: { imdb_id?: string | null; tvdb_id?: number | null };
   [key: `season/${number}`]: TvSeason | undefined;
 }
 interface MovieDetails {
@@ -362,13 +397,29 @@ async function resolveMedia(show: ClaimedShow): Promise<Resolution | null> {
   // Prefer an exact case-insensitive title match. On ties, prefer TV (this
   // is a TV tracker, so a TV series named identically to a movie is more
   // likely what the user meant). Otherwise take TMDB's most popular result.
+  //
+  // YEAR: TMDB's /search/multi ignores the `year` param, so "Monster (2022)"
+  // used to resolve to the 2004 anime and "Death Note (2017)" to the 2006
+  // series — wrong shows, which then surfaced as bogus merge candidates. When
+  // the name carries a year, only candidates first released within a year of
+  // it are eligible; if none are, leave the row unresolved rather than guess.
+  const yearOf = (r: MultiSearchResponse["results"][number]) =>
+    Number((r.first_air_date ?? r.release_date ?? "").slice(0, 4)) || null;
+  const pool = year
+    ? candidates.filter((r) => {
+        const y = yearOf(r);
+        return y !== null && Math.abs(y - Number(year)) <= 1;
+      })
+    : candidates;
+  if (pool.length === 0) return null;
+
   const q = query.toLowerCase();
-  const exact = candidates.filter(
+  const exact = pool.filter(
     (r) => (r.name ?? r.title ?? "").toLowerCase() === q,
   );
   const pick = exact.length > 0
     ? (exact.find((r) => r.media_type === "tv") ?? exact[0])
-    : candidates[0];
+    : pool[0];
 
   return {
     media: pick.media_type as "tv" | "movie",
@@ -401,8 +452,7 @@ async function enrichMovie(admin: SupabaseClient, show: ClaimedShow, tmdbId: num
       tagline: m.tagline || null,
       director: directorFromCredits(m.credits),
       cast_members: mapCast(m.credits),
-      awards_summary: omdb?.awards_summary ?? null,
-      external_ratings: omdb?.external_ratings ?? null,
+      ...omdbFields(omdb),
       metadata_source: "tmdb",
       needs_enrichment: false,
       enrichment_error: null,
@@ -437,12 +487,29 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
       networks: details.networks.map((n) => n.name),
       created_by: details.created_by.map((c) => c.name),
       cast_members: mapCast(details.credits),
-      awards_summary: omdb?.awards_summary ?? null,
-      external_ratings: omdb?.external_ratings ?? null,
+      ...omdbFields(omdb),
       metadata_source: "tmdb",
     })
     .eq("id", show.id);
   if (showErr) throw new Error(`show update failed: ${showErr.message}`);
+
+  // Record the TVDB id on rows that don't have one. The TV Time importer
+  // matches existing shows by tvdb_id; a row enriched without it is invisible
+  // to the importer, which then creates a duplicate shell (the cause of the
+  // show_merge_queue backlog). Separate, best-effort write: if another row
+  // already holds this tvdb_id (a duplicate awaiting merge), the unique
+  // violation must not fail this enrichment — the merge hands the id over.
+  const tvdbFromTmdb = details.external_ids?.tvdb_id ?? null;
+  if (show.tvdb_id === null && tvdbFromTmdb) {
+    const { error: tvdbErr } = await admin
+      .from("shows")
+      .update({ tvdb_id: tvdbFromTmdb })
+      .eq("id", show.id)
+      .is("tvdb_id", null);
+    if (tvdbErr) {
+      console.log(`[enrich-shows] tvdb_id ${tvdbFromTmdb} not recorded on ${show.id}: ${tvdbErr.message}`);
+    }
+  }
 
   const seasonNumbers = details.seasons.map((s) => s.season_number);
   const fullSeasons: TvSeason[] = [];
@@ -537,6 +604,44 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
 // ---------------------------------------------------------------------------
 // HTTP entrypoint
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// OMDb backfill (?mode=omdb_backfill): ratings/awards for rows enriched before
+// OMDb was wired in. Library titles first. Stops at the first quota error so
+// the rest of the day's budget isn't burned on guaranteed failures.
+// ---------------------------------------------------------------------------
+async function runOmdbBackfill(admin: SupabaseClient): Promise<Response> {
+  if (!OMDB_API_KEY) return json({ error: "OMDB_API_KEY is not set" }, 500);
+  const { data, error } = await admin.rpc("omdb_backfill_candidates", {
+    p_limit: OMDB_BACKFILL_BATCH,
+  });
+  if (error) return json({ error: `candidates failed: ${error.message}` }, 500);
+
+  const rows = (data ?? []) as Array<{ id: number; imdb_id: string }>;
+  const tally = { checked: 0, rated: 0, no_entry: 0, failed: 0, stopped_on_limit: false };
+  for (const row of rows) {
+    const outcome = await fetchOmdbExtras(row.imdb_id);
+    if (outcome.status === "limit") {
+      tally.stopped_on_limit = true;
+      break;
+    }
+    if (outcome.status === "unavailable") {
+      tally.failed += 1;
+      continue; // not stamped: retried on a later run
+    }
+    const { error: upErr } = await admin.from("shows").update(omdbFields(outcome)).eq("id", row.id);
+    if (upErr) {
+      tally.failed += 1;
+      continue;
+    }
+    tally.checked += 1;
+    if (outcome.status === "ok" && outcome.external_ratings) tally.rated += 1;
+    else tally.no_entry += 1;
+    await sleep(OMDB_PACE_MS);
+  }
+  console.log(`[enrich-shows] omdb_backfill: ${JSON.stringify(tally)}`);
+  return json({ mode: "omdb_backfill", candidates: rows.length, ...tally }, 200);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
@@ -594,6 +699,10 @@ Deno.serve(async (req) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  if (url.searchParams.get("mode") === "omdb_backfill") {
+    return await runOmdbBackfill(admin);
+  }
+
   try {
     // CLAIM: call the single, unambiguous RPC (migration 0007 removed the
     // wrapper). Parameter names match the SQL signature from migration 0002.
@@ -620,6 +729,48 @@ Deno.serve(async (req) => {
             .update({ needs_enrichment: false, enrichment_error: detail })
             .eq("id", show.id);
           results.push({ showId: show.id, name: show.name, status: "not_found" });
+          continue;
+        }
+
+        // DUPLICATE CHECK. If another row of the SAME type already holds this
+        // tmdb_id, enriching this one would die on the (type, tmdb_id) unique
+        // index and leave a poster-less shell in people's libraries. Instead,
+        // queue (dup, canonical) for a human-reviewed merge (show_merge_queue
+        // / merge_queued_shows); nothing merges here. A row of the OTHER type
+        // with the same number is a different title — TMDB's TV and movie ids
+        // are separate spaces — and is not a conflict, so the type filter is
+        // required (without it .maybeSingle() errors when both exist).
+        const { data: holder, error: holderErr } = await admin
+          .from("shows")
+          .select("id, name, type")
+          .eq("tmdb_id", resolution.tmdbId)
+          .eq("type", resolution.media)
+          .neq("id", show.id)
+          .maybeSingle();
+        if (holderErr) throw new Error(`duplicate check failed: ${holderErr.message}`);
+
+        if (holder) {
+          const { error: qErr } = await admin.from("show_merge_queue").upsert(
+            {
+              dup_id: show.id,
+              canonical_id: holder.id,
+              tmdb_id: resolution.tmdbId,
+              media: resolution.media,
+              dup_name: show.name,
+              canonical_name: holder.name,
+            },
+            { onConflict: "dup_id", ignoreDuplicates: true },
+          );
+          // Throw (not continue): the row keeps needs_enrichment and is
+          // retried, rather than being parked with nothing in the queue.
+          if (qErr) throw new Error(`merge queue insert failed: ${qErr.message}`);
+          const note = `duplicate_of:${holder.id} (tmdb ${resolution.tmdbId}) — queued for merge`;
+          await admin
+            .from("shows")
+            .update({ needs_enrichment: false, enrichment_error: note })
+            .eq("id", show.id);
+          console.log(`[enrich-shows] duplicate: ${show.name} (${show.id}) → ${holder.name} (${holder.id})`);
+          results.push({ showId: show.id, name: show.name, status: "duplicate", canonicalId: holder.id });
           continue;
         }
 
@@ -665,6 +816,7 @@ Deno.serve(async (req) => {
         enriched: results.filter((r) => r.status === "enriched").length,
         notFound: results.filter((r) => r.status === "not_found").length,
         failed: results.filter((r) => r.status === "failed").length,
+        duplicates: results.filter((r) => r.status === "duplicate").length,
         remainingInQueue: remaining ?? 0,
         results,
       },

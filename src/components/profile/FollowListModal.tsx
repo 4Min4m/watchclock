@@ -48,11 +48,24 @@ export function FollowListModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-3">
-          {list.isLoading ? (
+          {/* isPending (not isLoading): a query that is disabled because the
+              user id hasn't resolved yet is pending, not "loaded and empty".
+              Treating it as empty is how this modal used to say "No followers
+              yet" to people who have followers. */}
+          {list.isPending ? (
             <div className="space-y-2 p-2">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="h-14 animate-pulse rounded-xl bg-muted" />
               ))}
+            </div>
+          ) : list.isError ? (
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              Couldn't load this list.
+              <div className="mt-3">
+                <Button variant="outline" size="sm" onClick={() => list.refetch()}>
+                  Try again
+                </Button>
+              </div>
             </div>
           ) : entries.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted-foreground">

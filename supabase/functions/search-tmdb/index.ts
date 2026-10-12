@@ -95,26 +95,41 @@ Deno.serve(async (req) => {
         { headers: { ...cors, "Content-Type": "application/json" } });
     }
 
-    const url = `https://api.themoviedb.org/3/search/tv?api_key=${TMDB_KEY}` +
-                `&query=${encodeURIComponent(q)}&page=1`;
+    // /search/multi: TV and movies in one call (people are dropped below).
+    // Was /search/tv, so movies could never be found or added from search.
+    const url = `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_KEY}` +
+                `&query=${encodeURIComponent(q)}&page=1&include_adult=false`;
     const res = await fetchTmdbWithRetry(url);
     if (!res.ok) throw new Error(`TMDB ${res.status}`);
     const json = await res.json();
 
-    const tmdbIds = (json.results ?? []).slice(0, 6).map((r: any) => r.id);
-    const { data: existing } = await sb.from("shows")
-      .select("tmdb_id").in("tmdb_id", tmdbIds.length ? tmdbIds : [0]);
-    const have = new Set((existing ?? []).map((r: any) => r.tmdb_id));
+    type Hit = { id: number; media_type: "tv" | "movie"; name?: string; title?: string;
+                 first_air_date?: string; release_date?: string; poster_path?: string | null };
+    const hits: Hit[] = (json.results ?? [])
+      .filter((r: Hit) => r.media_type === "tv" || r.media_type === "movie")
+      .slice(0, 12);
 
-    const results = (json.results ?? [])
-      .filter((r: any) => !have.has(r.id))
-      .slice(0, 6)
-      .map((r: any) => ({
-        tmdb_id: r.id,
-        name: r.name,
-        year: r.first_air_date ? String(r.first_air_date).slice(0, 4) : "",
-        poster_path: r.poster_path ? `https://image.tmdb.org/t/p/w500${r.poster_path}` : null,
-      }));
+    // Dedupe against the catalog by (type, tmdb_id): TMDB's TV and movie ids
+    // are separate number spaces, so matching on tmdb_id alone hid a new
+    // series whenever some movie in the catalog happened to share its number.
+    const ids = hits.map((h) => h.id);
+    const { data: existing } = await sb.from("shows")
+      .select("tmdb_id, type").in("tmdb_id", ids.length ? ids : [0]);
+    const have = new Set((existing ?? []).map((r: any) => `${r.type}:${r.tmdb_id}`));
+
+    const results = hits
+      .filter((h) => !have.has(`${h.media_type}:${h.id}`))
+      .slice(0, 8)
+      .map((h) => {
+        const date = h.media_type === "movie" ? h.release_date : h.first_air_date;
+        return {
+          tmdb_id: h.id,
+          media_type: h.media_type,
+          name: (h.media_type === "movie" ? h.title : h.name) ?? "Untitled",
+          year: date ? String(date).slice(0, 4) : "",
+          poster_path: h.poster_path ? `https://image.tmdb.org/t/p/w500${h.poster_path}` : null,
+        };
+      });
 
     return new Response(JSON.stringify({ results }),
       { headers: { ...cors, "Content-Type": "application/json" } });

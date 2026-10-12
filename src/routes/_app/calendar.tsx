@@ -115,29 +115,6 @@ function CalendarPage() {
         </span>
       </div>
 
-      {/* Week strip — orientation only, holds no content */}
-      <div className="mb-7 grid grid-cols-7 gap-1.5 sm:gap-2.5">
-        {days.map((day) => {
-          const key = format(day, "yyyy-MM-dd");
-          const n = byDay.get(key)?.length ?? 0;
-          const isToday = isSameDay(day, today);
-          return (
-            <div
-              key={key}
-              className={`rounded-[11px] px-1 py-2.5 text-center ${
-                isToday ? "bg-primary text-primary-foreground"
-                : n > 0 ? "bg-surface text-foreground"
-                : "text-faint-2"
-              }`}
-            >
-              <div className="font-mono-labels text-[10px] uppercase opacity-80">{format(day, "EEE")}</div>
-              <div className="text-[15px] font-bold sm:text-[19px]">{format(day, "d")}</div>
-              <div className="font-mono-labels text-[10px] opacity-80">{n > 0 ? n : "—"}</div>
-            </div>
-          );
-        })}
-      </div>
-
       {/* Agenda */}
       <AnimatePresence mode="wait">
         <motion.div
@@ -166,16 +143,28 @@ function CalendarPage() {
               if (episodes.length === 0) return null; // omit empty days
               const isToday = isSameDay(day, today);
               return (
-                <div key={key} className="grid grid-cols-1 gap-3 pb-5 md:grid-cols-[120px_1fr] md:gap-6">
-                  <div className="md:pt-1">
-                    <div className={`text-[15px] font-bold ${isToday ? "text-primary" : ""}`}>
-                      {isToday ? "Today" : format(day, "EEEE")}
+                // One row per day that has episodes: the date tile (what the
+                // old horizontal week strip showed) on the left, that day's
+                // episodes on the right, rows separated by a rule.
+                <div
+                  key={key}
+                  className="grid grid-cols-[52px_1fr] gap-3 border-t border-border py-4 first:border-t-0 first:pt-0 sm:grid-cols-[64px_1fr] sm:gap-5"
+                >
+                  <div
+                    className={`self-start rounded-[11px] px-1 py-2.5 text-center ${
+                      isToday ? "bg-primary text-primary-foreground" : "bg-surface text-foreground"
+                    }`}
+                    aria-label={isToday ? "Today" : format(day, "EEEE d MMMM")}
+                  >
+                    <div className="font-mono-labels text-[10px] uppercase opacity-80">
+                      {isToday ? "Today" : format(day, "EEE")}
                     </div>
-                    <div className="font-mono-labels text-[11px] uppercase text-faint-foreground">
-                      {format(day, "EEE d MMM")}
+                    <div className="text-[17px] font-bold sm:text-[20px]">{format(day, "d")}</div>
+                    <div className="font-mono-labels text-[10px] uppercase opacity-80">
+                      {format(day, "MMM")}
                     </div>
                   </div>
-                  <div className="space-y-2.5">
+                  <div className="min-w-0 space-y-2.5">
                     {episodes.map((ep) => (
                       <CalendarEpisodeCard key={ep.episode_id} episode={ep} />
                     ))}
@@ -194,8 +183,8 @@ function AgendaSkeleton() {
   return (
     <div className="space-y-6">
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="grid grid-cols-1 gap-3 md:grid-cols-[120px_1fr] md:gap-6">
-          <div className="h-5 w-24 rounded bg-surface" />
+        <div key={i} className="grid grid-cols-[52px_1fr] gap-3 sm:grid-cols-[64px_1fr] sm:gap-5">
+          <div className="h-[74px] rounded-[11px] bg-surface" />
           <div className="space-y-2.5">
             {Array.from({ length: 2 }).map((_, j) => (
               <div key={j} className="h-[70px] rounded-xl bg-surface" />

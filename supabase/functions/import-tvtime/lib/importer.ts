@@ -122,7 +122,25 @@ async function resolveShows(
   let imported = 0;
 
   // 1a. Shows with a TVDB id → single idempotent upsert per batch.
-  const withTvdb = [...refs.values()].filter((s) => s.tvdbId !== null);
+  //
+  // Aliases first: when two catalog rows turned out to be the same show and
+  // were merged, the surviving row can hold only one tvdb_id; the other id is
+  // kept in show_tvdb_aliases. Without this lookup the upsert below would
+  // re-create a duplicate shell for every importer of that show.
+  const allTvdb = [...refs.values()].filter((s) => s.tvdbId !== null);
+  const aliased = new Set<number>();
+  for (const batch of chunk(allTvdb, BATCH_SIZE)) {
+    const { data, error } = await admin
+      .from('show_tvdb_aliases')
+      .select('tvdb_id, show_id')
+      .in('tvdb_id', batch.map((s) => s.tvdbId as number));
+    if (error) throw new ImportError('shows (tvdb aliases)', error);
+    for (const row of data ?? []) {
+      showIdByKey.set(`tvdb:${row.tvdb_id}`, row.show_id);
+      aliased.add(row.tvdb_id);
+    }
+  }
+  const withTvdb = allTvdb.filter((s) => !aliased.has(s.tvdbId as number));
   for (const batch of chunk(withTvdb, BATCH_SIZE)) {
     const { data, error } = await admin
       .from('shows')

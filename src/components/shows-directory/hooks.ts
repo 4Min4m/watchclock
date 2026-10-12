@@ -125,3 +125,43 @@ export function useNewestMovies(enabled: boolean) {
     },
   });
 }
+
+const LIBRARY_ID_PAGE = 900;
+
+/**
+ * Every show/movie id the user already has: anything in their library
+ * (watchlist_items, any status) plus any movie they've logged a watch for.
+ * Browse hides these — it's for finding something NEW, so titles you already
+ * track are noise there. Paged under PostgREST's 1000-row cap: heavy users
+ * have 1,000+ library rows, and an unpaged select would silently stop at
+ * 1,000 and leak the rest back into Browse.
+ */
+export function useLibraryShowIds(userId?: string) {
+  return useQuery({
+    enabled: !!userId,
+    queryKey: ["library-show-ids", userId],
+    queryFn: async () => {
+      const ids = new Set<number>();
+      const sources = [
+        { table: "watchlist_items", order: "id" },
+        { table: "user_movie_watches", order: "id" },
+      ] as const;
+      for (const src of sources) {
+        for (let i = 0; i < 50; i++) {
+          const from = i * LIBRARY_ID_PAGE;
+          const { data, error } = await supabase
+            .from(src.table)
+            .select("show_id")
+            .eq("user_id", userId!)
+            .order(src.order, { ascending: true })
+            .range(from, from + LIBRARY_ID_PAGE - 1);
+          if (error) throw error;
+          const batch = (data ?? []) as Array<{ show_id: number }>;
+          for (const r of batch) ids.add(Number(r.show_id));
+          if (batch.length < LIBRARY_ID_PAGE) break;
+        }
+      }
+      return ids;
+    },
+  });
+}

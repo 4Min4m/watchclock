@@ -19,6 +19,8 @@ interface SearchRow {
 
 interface TmdbRow {
   tmdb_id: number;
+  /** Older search-tmdb deployments omit it; treat missing as "tv". */
+  media_type?: "tv" | "movie";
   name: string;
   year: string;
   poster_path: string | null;
@@ -145,7 +147,7 @@ export function UniversalSearch({
   };
 
   /** Adding a TMDB result creates a shell row; the enrichment cron fills in
-   *  seasons/episodes within a minute. The shows_tmdb_id_uniq index makes
+   *  seasons/episodes within a minute. The (type, tmdb_id) unique index makes
    *  this idempotent — two users adding the same show can't duplicate it. */
 const addFromTmdb = async (r: TmdbRow) => {
   // Direct .insert() is blocked by RLS — the catalog is read-only to users.
@@ -153,6 +155,7 @@ const addFromTmdb = async (r: TmdbRow) => {
   const { data, error } = await supabase.rpc("add_show_from_tmdb", {
     p_tmdb_id: r.tmdb_id,
     p_name: r.name,
+    p_type: r.media_type ?? "tv",
   });
   if (error) {
     toast.error(error.message);
@@ -253,12 +256,13 @@ const addFromTmdb = async (r: TmdbRow) => {
                     {wantGlobal && (global.data?.length ?? 0) > 0 && (
                       <Section label="More from TMDB" icon={<Globe className="h-3 w-3" />}>
                         {global.data!.map((r) => (
-                          <Row key={r.tmdb_id} onClick={() => addFromTmdb(r)}>
+                          <Row key={`${r.media_type ?? "tv"}:${r.tmdb_id}`} onClick={() => addFromTmdb(r)}>
                             <PosterThumb src={r.poster_path} />
                             <div className="min-w-0">
                               <div className="truncate text-sm">{r.name}</div>
                               <div className="truncate text-[11px] text-muted-foreground">
-                                {r.year} · Add to catalog
+                                {r.media_type === "movie" ? "Movie" : "Series"}
+                                {r.year ? ` · ${r.year}` : ""} · Add to catalog
                               </div>
                             </div>
                           </Row>

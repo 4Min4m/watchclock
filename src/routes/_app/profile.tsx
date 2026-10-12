@@ -1,15 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Pencil, Share2 } from "lucide-react";
 import { z } from "zod";
-import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { resolveAvatar } from "@/lib/avatars";
-import type { ProfileRow } from "@/lib/types";
 import { seo } from "@/lib/seo";
 import { toast } from "sonner";
 import { StatsRow } from "@/components/profile/StatsRow";
@@ -17,7 +14,7 @@ import { FollowButton } from "@/components/profile/FollowButton";
 import { FavoritesShelf } from "@/components/profile/FavoritesShelf";
 import { EditProfileModal } from "@/components/profile/EditProfileModal";
 import { FollowListModal } from "@/components/profile/FollowListModal";
-import { useProfileByUsername, useUserStats, useFavorites } from "@/components/profile/hooks";
+import { useProfileByUsername, useUserStats, useFavorites, useOwnProfile } from "@/components/profile/hooks";
 
 /** /profile           -> your own profile
  *  /profile?username=x -> that person's public profile */
@@ -32,21 +29,6 @@ export const Route = createFileRoute("/_app/profile")({
 
 /* ----------------------------- data hooks -------------------------------- */
 
-function useProfileById(userId?: string) {
-  return useQuery({
-    enabled: !!userId,
-    queryKey: ["profile", userId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, username, display_name, bio, avatar_url")
-        .eq("id", userId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data as ProfileRow | null;
-    },
-  });
-}
 
 /* ------------------------------- page ------------------------------------ */
 
@@ -60,7 +42,7 @@ function ProfilePage() {
   const targetId = username ? byUsername.data?.id : user?.id;
   const isSelf = !!targetId && targetId === user?.id;
 
-  const byId = useProfileById(username ? undefined : user?.id);
+  const byId = useOwnProfile(username ? undefined : user?.id);
   const p = username ? byUsername.data : byId.data;
 
   const stats = useUserStats(targetId);
@@ -209,7 +191,9 @@ function ProfilePage() {
         )}
         {listModal && (
           <FollowListModal
-            userId={p.id}
+            // targetId comes from the session (self) or the username lookup
+            // (public) — never from a possibly-partial cached profile row.
+            userId={targetId ?? p.id}
             viewerId={user?.id}
             mode={listModal}
             onClose={() => setListModal(null)}

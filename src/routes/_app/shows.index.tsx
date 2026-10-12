@@ -12,6 +12,7 @@ import {
   usePersonalRecommendations,
   usePopularShows,
   useNewestMovies,
+  useLibraryShowIds,
 } from "@/components/shows-directory/hooks";
 import { RecommendationCard } from "@/components/shows-directory/RecommendationCard";
 import { Chip } from "@/components/shows-directory/Controls";
@@ -28,6 +29,9 @@ export const Route = createFileRoute("/_app/shows/")({
   head: () => ({ meta: seo({ title: "Browse" }) }),
   component: ShowsDirectory,
 });
+
+/** Cards rendered per step in the "All" grid (a full catalog is 1,000+). */
+const GRID_STEP = 60;
 
 const SORTS = [
   { id: "name", label: "A–Z" },
@@ -46,10 +50,16 @@ function ShowsDirectory() {
   // skips the query entirely instead of firing it and discarding results.
   const recs = usePersonalRecommendations(isMovies ? undefined : user?.id);
 
-  const hasRecs = !isMovies && (recs.data?.length ?? 0) > 0;
+  const library = useLibraryShowIds(user?.id);
+  const inLibrary = (id: number | string) => library.data?.has(Number(id)) ?? false;
+  // Recs for titles you already track don't count as recs here.
+  const recRows = (recs.data ?? []).filter((r) => !inLibrary(r.rec_show_id));
+  const hasRecs = !isMovies && recRows.length > 0;
   // Only fetch the TV fallback once we KNOW recs came back empty.
   const popular = usePopularShows(!isMovies && !recs.isLoading && !hasRecs);
   const newestMovies = useNewestMovies(isMovies);
+  // Hold the grid until we know what to hide, so tracked titles don't flash in.
+  const gridLoading = catalog.isLoading || (!!user?.id && library.isPending);
 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortId>("name");
@@ -67,20 +77,35 @@ function ShowsDirectory() {
     return Array.from(set).sort().slice(0, 12);
   }, [catalog.data]);
 
-  const filtered = useMemo(() => {
+  // Titles matching the text filter that are hidden because they're already
+  // in the library — surfaced in the empty state so "no results" isn't a lie.
+  const [filtered, hiddenMatches] = useMemo(() => {
     let list = [...(catalog.data ?? [])];
+    let hidden = 0;
     if (query.trim()) {
       const q = query.toLowerCase();
       list = list.filter((s) => s.name.toLowerCase().includes(q));
     }
+    const before = list.length;
+    list = list.filter((s) => !inLibrary(s.id));
+    if (query.trim()) hidden = before - list.length;
     if (genre) list = list.filter((s) => s.genres?.includes(genre));
     if (sort === "recent") {
       list.sort((a, b) =>
         (b.first_air_date ?? "").localeCompare(a.first_air_date ?? ""),
       );
     }
-    return list;
-  }, [catalog.data, query, genre, sort]);
+    return [list, hidden] as const;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog.data, library.data, query, genre, sort]);
+
+  const [shown, setShown] = useState({ key: "", n: GRID_STEP });
+  const gridKey = `${mode}|${query}|${genre}|${sort}`;
+  const limit = shown.key === gridKey ? shown.n : GRID_STEP;
+  const visible = filtered.slice(0, limit);
+
+  const popularRows = (popular.data ?? []).filter((s) => !inLibrary(s.id));
+  const newestRows = (newestMovies.data ?? []).filter((s) => !inLibrary(s.id));
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:px-10 md:py-14">
@@ -89,7 +114,7 @@ function ShowsDirectory() {
         title={isMovies ? "Discover movies" : "Discover shows"}
         subtitle={
           isMovies
-            ? "Your movie collection's catalog — everything tracked or waiting."
+            ? "Movies in the WatchClock catalog you haven't added yet."
             : "Explore the entire universe of stories, powered by your recommendation matrix."
         }
         actions={<ModeToggle />}
@@ -155,14 +180,14 @@ function ShowsDirectory() {
             icon={<Sparkles className="h-4 w-4" />}
           />
           <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {recs.data!.map((rec, i) => (
+            {recRows.map((rec, i) => (
               <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
                 <RecommendationCard rec={rec} index={i} />
               </div>
             ))}
           </div>
         </section>
-      ) : !isMovies && (popular.data?.length ?? 0) > 0 ? (
+      ) : !isMovies && popularRows.length > 0 ? (
         <section className="mb-14">
           <SectionHeader
             title="Popular on WatchClock"
@@ -170,14 +195,14 @@ function ShowsDirectory() {
             icon={<Sparkles className="h-4 w-4" />}
           />
           <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {popular.data!.map((s, i) => (
+            {popularRows.map((s, i) => (
               <div key={s.id} className="w-48 shrink-0 snap-start">
                 <ShowCard show={s} index={i} />
               </div>
             ))}
           </div>
         </section>
-      ) : isMovies && (newestMovies.data?.length ?? 0) > 0 ? (
+      ) : isMovies && newestRows.length > 0 ? (
         <section className="mb-14">
           <SectionHeader
             title="New in movies"
@@ -185,7 +210,7 @@ function ShowsDirectory() {
             icon={<Sparkles className="h-4 w-4" />}
           />
           <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {newestMovies.data!.map((s, i) => (
+            {newestRows.map((s, i) => (
               <div key={s.id} className="w-48 shrink-0 snap-start">
                 <ShowCard show={s} index={i} />
               </div>
@@ -197,10 +222,10 @@ function ShowsDirectory() {
       <section>
         <SectionHeader
           title={isMovies ? "All movies" : "All shows"}
-          subtitle={`${filtered.length} results`}
+          subtitle="Not in your library yet"
           icon={isMovies ? <Film className="h-4 w-4" /> : <Tv className="h-4 w-4" />}
         />
-        {catalog.isLoading ? (
+        {gridLoading ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
@@ -208,7 +233,7 @@ function ShowsDirectory() {
           </div>
         ) : filtered.length ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-            {filtered.map((s, i) => (
+            {visible.map((s, i) => (
               <ShowCard key={s.id} show={s} index={i} />
             ))}
           </div>
@@ -219,9 +244,11 @@ function ShowsDirectory() {
               {isMovies ? "No movies match your filters" : "No shows match your filters"}
             </h3>
             <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-              {query.trim()
-                ? "It may not be in the WatchClock catalog yet."
-                : "Try a different genre."}
+              {hiddenMatches > 0
+                ? `${hiddenMatches} matching ${hiddenMatches === 1 ? "title is" : "titles are"} already in your Library.`
+                : query.trim()
+                  ? "It may not be in the WatchClock catalog yet."
+                  : "Try a different genre."}
             </p>
             {query.trim() && (
               <Button className="mt-6 mr-2" onClick={() => openSearch(query.trim())}>
@@ -241,6 +268,16 @@ function ShowsDirectory() {
                 Clear filters
               </Button>
             )}
+          </div>
+        )}
+        {!gridLoading && visible.length < filtered.length && (
+          <div className="mt-8 flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => setShown({ key: gridKey, n: limit + GRID_STEP })}
+            >
+              Load more
+            </Button>
           </div>
         )}
       </section>
