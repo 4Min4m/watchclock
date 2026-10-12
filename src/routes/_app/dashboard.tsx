@@ -1,13 +1,12 @@
 import { createFileRoute, Link, getRouteApi } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useAuth } from "@/lib/auth";
-import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { StatsStrip } from "@/components/dashboard/StatsStrip";
 import { TvSections } from "@/components/dashboard/TvSections";
 import { MovieSections } from "@/components/dashboard/MovieSections";
 import { ModeToggle } from "@/components/layout/ModeToggle";
+import { useOwnProfile } from "@/components/profile/hooks";
 import { seo } from "@/lib/seo";
 
 // The mode lives on the _app layout's validated search params.
@@ -18,28 +17,6 @@ export const Route = createFileRoute("/_app/dashboard")({
   head: () => ({ meta: seo({ title: "Dashboard" }) }),
   component: Dashboard,
 });
-
-/**
- * Fetch the caller's profile for the greeting. Falls back to the email
- * local-part if display_name / username are still blank (unlikely once
- * signup completes, but keeps first-render sane).
- */
-function useProfile(userId?: string) {
-  return useQuery({
-    enabled: !!userId,
-    queryKey: ["profile", userId],
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("display_name, username")
-        .eq("id", userId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
-}
 
 function greeting() {
   const h = new Date().getHours();
@@ -53,13 +30,17 @@ function Dashboard() {
   const { user } = useAuth();
   const { mode } = appRoute.useSearch();
   const isMovies = mode === "movie";
-  const profile = useProfile(user?.id);
+  const profile = useOwnProfile(user?.id);
 
-  const displayName =
-    profile.data?.display_name?.trim() ||
-    profile.data?.username?.trim() ||
-    user?.email?.split("@")[0] ||
-    "there";
+  // While the profile row is loading, render NO name rather than the email
+  // local-part: the old fallback flashed "yourname@gmail" for a frame before
+  // the username arrived. The email part is only a last resort once loaded.
+  const displayName = profile.isPending
+    ? null
+    : profile.data?.display_name?.trim() ||
+      profile.data?.username?.trim() ||
+      user?.email?.split("@")[0] ||
+      "there";
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:px-10 md:py-14">
@@ -74,8 +55,13 @@ function Dashboard() {
             Welcome back
           </div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl">
-            {greeting()},{" "}
-            <span className="text-primary">{displayName}</span>
+            {greeting()}
+            {displayName !== null && (
+              <>
+                ,{" "}
+                <span className="text-primary">{displayName}</span>
+              </>
+            )}
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">
             {isMovies

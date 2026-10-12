@@ -27,6 +27,32 @@ export function useProfileByUsername(username?: string) {
   });
 }
 
+/**
+ * The signed-in user's own profile row. The ONE place that reads
+ * queryKey ["profile", userId]: the dashboard greeting, the rail user card and
+ * /profile used to each define their own query under this same key but with
+ * different column lists. React Query shares one cache entry per key, so
+ * whichever fetched first decided what the others saw — e.g. a greeting-first
+ * load left the rail without avatar_url and /profile without bio until the
+ * next refetch. One hook, the union of the columns, no partial rows.
+ */
+export function useOwnProfile(userId?: string) {
+  return useQuery({
+    enabled: !!userId,
+    queryKey: ["profile", userId],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, username, display_name, bio, avatar_url")
+        .eq("id", userId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data as ProfileRow | null;
+    },
+  });
+}
+
 /** Reads the O(1) cached columns via get_user_stats — no live aggregation. */
 export function useUserStats(userId?: string) {
   return useQuery({

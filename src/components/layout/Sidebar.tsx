@@ -5,12 +5,11 @@ import {
   LogOut, Search,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
-import { supabase } from "@/lib/supabase";
 import { resolveAvatar } from "@/lib/avatars";
 import { Logo } from "@/components/brand/Logo";
 import { useOpenSearch } from "@/components/layout/search-context";
+import { useOwnProfile } from "@/components/profile/hooks";
 
 /**
  * Navigation: five primary destinations plus two secondary (Import, Settings).
@@ -143,22 +142,7 @@ function SecondaryRow({ item, active }: { item: NavItem; active: boolean }) {
 
 function UserCard() {
   const { user, signOut } = useAuth();
-  const profile = useQuery({
-    enabled: !!user?.id,
-    queryKey: ["profile", user?.id],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("display_name, username, avatar_url")
-        .eq("id", user!.id)
-        .maybeSingle();
-      return data as {
-        display_name: string | null;
-        username: string | null;
-        avatar_url: string | null;
-      } | null;
-    },
-  });
+  const profile = useOwnProfile(user?.id);
 
   const avatarSrc = resolveAvatar(profile.data?.avatar_url);
   const displayName =
