@@ -8,7 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { seo } from "@/lib/seo";
 import {
-  useCatalog,
+  BROWSE_PAGE,
+  useBrowseCatalog,
+  useBrowseGenres,
   usePersonalRecommendations,
   usePopularShows,
   useNewestMovies,
@@ -30,8 +32,8 @@ export const Route = createFileRoute("/_app/shows/")({
   component: ShowsDirectory,
 });
 
-/** Cards rendered per step in the "All" grid (a full catalog is 1,000+). */
-const GRID_STEP = 60;
+/** Server round-trip only after typing pauses. */
+const QUERY_DEBOUNCE_MS = 250;
 
 const SORTS = [
   { id: "name", label: "A–Z" },
@@ -45,7 +47,6 @@ function ShowsDirectory() {
   const openSearch = useOpenSearch();
   const isMovies = mode === "movie";
 
-  const catalog = useCatalog(mode);
   // Personal recs are TV-seeded (show_recommendations edges) — movie mode
   // skips the query entirely instead of firing it and discarding results.
   const recs = usePersonalRecommendations(isMovies ? undefined : user?.id);
@@ -58,12 +59,21 @@ function ShowsDirectory() {
   // Only fetch the TV fallback once we KNOW recs came back empty.
   const popular = usePopularShows(!isMovies && !recs.isLoading && !hasRecs);
   const newestMovies = useNewestMovies(isMovies);
-  // Hold the grid until we know what to hide, so tracked titles don't flash in.
-  const gridLoading = catalog.isLoading || (!!user?.id && library.isPending);
 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortId>("name");
   const [genre, setGenre] = useState<string | null>(null);
+
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), QUERY_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  // Server-side paging: library titles are excluded by the RPC itself.
+  const catalog = useBrowseCatalog({ mode, genre, sort, query: debouncedQuery });
+  const genres = useBrowseGenres(mode).data ?? [];
+  const gridLoading = catalog.isPending;
 
   // Genre vocabularies differ between catalogs ("Talk" vs "Thriller"); a
   // stale selection would filter the other mode down to zero rows.
@@ -71,38 +81,11 @@ function ShowsDirectory() {
     setGenre(null);
   }, [mode]);
 
-  const genres = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of catalog.data ?? []) for (const g of s.genres ?? []) set.add(g);
-    return Array.from(set).sort().slice(0, 12);
-  }, [catalog.data]);
-
+  const pages = catalog.data?.pages;
+  const visible = useMemo(() => (pages ?? []).flatMap((p) => p.rows), [pages]);
   // Titles matching the text filter that are hidden because they're already
   // in the library — surfaced in the empty state so "no results" isn't a lie.
-  const [filtered, hiddenMatches] = useMemo(() => {
-    let list = [...(catalog.data ?? [])];
-    let hidden = 0;
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      list = list.filter((s) => s.name.toLowerCase().includes(q));
-    }
-    const before = list.length;
-    list = list.filter((s) => !inLibrary(s.id));
-    if (query.trim()) hidden = before - list.length;
-    if (genre) list = list.filter((s) => s.genres?.includes(genre));
-    if (sort === "recent") {
-      list.sort((a, b) =>
-        (b.first_air_date ?? "").localeCompare(a.first_air_date ?? ""),
-      );
-    }
-    return [list, hidden] as const;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog.data, library.data, query, genre, sort]);
-
-  const [shown, setShown] = useState({ key: "", n: GRID_STEP });
-  const gridKey = `${mode}|${query}|${genre}|${sort}`;
-  const limit = shown.key === gridKey ? shown.n : GRID_STEP;
-  const visible = filtered.slice(0, limit);
+  const hiddenMatches = pages?.[0]?.hidden_matches ?? 0;
 
   const popularRows = (popular.data ?? []).filter((s) => !inLibrary(s.id));
   const newestRows = (newestMovies.data ?? []).filter((s) => !inLibrary(s.id));
@@ -231,7 +214,14 @@ function ShowsDirectory() {
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
-        ) : filtered.length ? (
+        ) : catalog.isError ? (
+          <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
+            Couldn't load the catalog.{" "}
+            <button type="button" className="underline" onClick={() => catalog.refetch()}>
+              Try again
+            </button>
+          </div>
+        ) : visible.length ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {visible.map((s, i) => (
               <ShowCard key={s.id} show={s} index={i} />
@@ -270,13 +260,14 @@ function ShowsDirectory() {
             )}
           </div>
         )}
-        {!gridLoading && visible.length < filtered.length && (
+        {!gridLoading && catalog.hasNextPage && (
           <div className="mt-8 flex justify-center">
             <Button
               variant="outline"
-              onClick={() => setShown({ key: gridKey, n: limit + GRID_STEP })}
+              disabled={catalog.isFetchingNextPage}
+              onClick={() => catalog.fetchNextPage()}
             >
-              Load more
+              {catalog.isFetchingNextPage ? "Loading…" : `Load ${BROWSE_PAGE} more`}
             </Button>
           </div>
         )}

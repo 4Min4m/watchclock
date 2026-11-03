@@ -1,49 +1,78 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { Show, PersonalRecommendation } from "@/lib/types";
 
 export type CatalogMode = "tv" | "movie";
 
-const CATALOG_PAGE = 800;
+/** Cards per "Load more" step in the Browse grid. */
+export const BROWSE_PAGE = 60;
+
+export type BrowseSort = "name" | "recent";
+
+/** Exactly the columns ShowCard reads. */
+export interface BrowseRow {
+  id: number;
+  slug: string | null;
+  name: string;
+  poster_path: string | null;
+  first_air_date: string | null;
+  status: string | null;
+}
+
+interface BrowsePage {
+  total: number;
+  /** Titles matching the text filter that are hidden because they're in the library. */
+  hidden_matches: number;
+  rows: BrowseRow[];
+}
 
 /**
- * Fetches the ENTIRE postered catalog of one type, paged.
- *
- * This replaces the old `.limit(500)` — which was silently truncating: the
- * TV catalog has ~1,025 postered rows, so everything alphabetically past row
- * 500 never appeared on this page, and movies (~1,259) would be worse. Pages
- * of 800 stay under PostgREST's 1000-row cap (schema invariant #5), and the
- * `id` tiebreak on the name sort keeps pagination stable when names repeat —
- * same lesson as the watchlist's identical import timestamps. Verified
- * against a real catalog with deliberate duplicate names straddling a page
- * boundary: every row exactly once.
- *
- * Still `select("*")`: ShowCard's exact prop needs aren't confirmed, so
- * trimming columns is a follow-up, not a guess.
+ * Browse grid, paged server-side by the browse_catalog RPC: postered titles of
+ * one type, minus everything in the caller's library, filtered by genre and a
+ * name substring, sorted A–Z or newest. Replaces downloading the whole catalog
+ * with select("*") and filtering client-side. Each "Load more" fetches the
+ * next BROWSE_PAGE rows; the offset is the number of rows already loaded.
  */
-export function useCatalog(mode: CatalogMode) {
+export function useBrowseCatalog(args: {
+  mode: CatalogMode;
+  genre: string | null;
+  sort: BrowseSort;
+  query: string;
+}) {
+  const { mode, genre, sort, query } = args;
+  return useInfiniteQuery({
+    queryKey: ["browse-catalog", mode, genre, sort, query],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }): Promise<BrowsePage> => {
+      const { data, error } = await supabase.rpc("browse_catalog", {
+        p_mode: mode,
+        p_genre: genre,
+        p_sort: sort,
+        p_query: query || null,
+        p_limit: BROWSE_PAGE,
+        p_offset: pageParam,
+      });
+      if (error) throw error;
+      return data as BrowsePage;
+    },
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.rows.length, 0);
+      return last.rows.length > 0 && loaded < last.total ? loaded : undefined;
+    },
+    // Keep the current grid on screen while a new filter's first page loads.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Genre chips for one catalog type (first 12, alphabetical). */
+export function useBrowseGenres(mode: CatalogMode) {
   return useQuery({
-    // "shows-all" prefix preserved so any existing
-    // invalidateQueries({ queryKey: ["shows-all"] }) elsewhere still hits.
-    queryKey: ["shows-all", mode],
+    queryKey: ["browse-genres", mode],
+    staleTime: 10 * 60_000,
     queryFn: async () => {
-      const all: Show[] = [];
-      for (let i = 0; i < 10; i++) {
-        const from = i * CATALOG_PAGE;
-        const { data, error } = await supabase
-          .from("shows")
-          .select("*")
-          .eq("type", mode)
-          .not("poster_path", "is", null)
-          .order("name", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, from + CATALOG_PAGE - 1);
-        if (error) throw error;
-        const batch = (data ?? []) as Show[];
-        all.push(...batch);
-        if (batch.length < CATALOG_PAGE) break;
-      }
-      return all;
+      const { data, error } = await supabase.rpc("browse_catalog_genres", { p_mode: mode });
+      if (error) throw error;
+      return (data ?? []) as string[];
     },
   });
 }
@@ -131,8 +160,8 @@ const LIBRARY_ID_PAGE = 900;
 /**
  * Every show/movie id the user already has: anything in their library
  * (watchlist_items, any status) plus any movie they've logged a watch for.
- * Browse hides these — it's for finding something NEW, so titles you already
- * track are noise there. Paged under PostgREST's 1000-row cap: heavy users
+ * Browse's rails (recs / popular / newest) hide these — Browse is for finding
+ * something NEW. The main grid excludes them server-side in browse_catalog. Paged under PostgREST's 1000-row cap: heavy users
  * have 1,000+ library rows, and an unpaged select would silently stop at
  * 1,000 and leak the rest back into Browse.
  */
