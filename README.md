@@ -10,7 +10,7 @@ Track every episode, never miss a premiere. WatchClock is a cinematic TV & movie
 - **Data & auth:** [Supabase](https://supabase.com) (Postgres + Auth + Storage). The browser talks to Postgres directly with the anon key — every table is protected by Row Level Security, no custom API layer in between.
 - **Background jobs:** Supabase Edge Functions (Deno) — TV Time import pipeline, TMDB metadata enrichment, TMDB search proxy, account deletion
 - **UI:** Tailwind CSS v4, shadcn/ui (Radix primitives), Framer Motion, Recharts
-- **Tooling:** Bun, Vite, ESLint + Prettier, TypeScript (strict)
+- **Tooling:** npm, Vite, ESLint + Prettier, TypeScript (strict)
 - **Monitoring:** Sentry (privacy-conscious config — masked session replay, no PII, disabled in dev)
 
 ## Features
@@ -28,7 +28,7 @@ Track every episode, never miss a premiere. WatchClock is a cinematic TV & movie
 
 ### Prerequisites
 
-- [Bun](https://bun.sh)
+- Node 22+ and **npm ≥ 11.21** (`npm i -g npm@11`) — older npm silently ignores the 24h release-age guard in `.npmrc`
 - A Supabase project (Postgres + Auth)
 - A [TMDB](https://www.themoviedb.org/settings/api) API key
 
@@ -37,7 +37,7 @@ Track every episode, never miss a premiere. WatchClock is a cinematic TV & movie
 ```bash
 git clone <this-repo>
 cd watchclock
-bun install
+npm install
 ```
 
 Create a `.env` file in the project root:
@@ -74,16 +74,22 @@ NOTIFY_PREMIERES_SECRET=...       # shared secret for pg_cron -> notify-premiere
 ### Run locally
 
 ```bash
-bun run dev        # start the dev server
-bun run build       # production build
-bun run preview     # preview the production build
-bun run lint         # eslint
-bun run format       # prettier --write
+npm run dev         # start the dev server
+npm run build       # production build (also regenerates src/routeTree.gen.ts)
+npx tsc --noEmit    # type-check — Vercel strips types without checking them
+npm run preview     # preview the production build
+npm run lint        # eslint
+npm run format      # prettier --write
 ```
 
 ### Database
 
-The Postgres schema lives in the Supabase project itself (migrations were applied directly through the SQL editor rather than versioned migration files). A `schema.sql` snapshot of the current schema should be kept alongside this repo so the database can be reconstructed independently of the encrypted backups below.
+The Postgres schema lives in the Supabase project itself (migrations were applied directly through the SQL editor rather than versioned migration files). For local testing, download the structure-only dump from the **Schema dump** GitHub Action, save it as `supabase/schema/baseline_<date>.sql` (git-ignored on purpose), and load it on top of the shim:
+
+```bash
+createdb test && psql -d test -f supabase/schema/test_shim.sql \
+              && psql -d test -f supabase/schema/baseline_2026-10-12.sql
+```
 
 ### Deploying Edge Functions
 
