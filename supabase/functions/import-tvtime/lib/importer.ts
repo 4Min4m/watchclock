@@ -142,7 +142,12 @@ async function resolveShows(
   }
   const withTvdb = allTvdb.filter((s) => !aliased.has(s.tvdbId as number));
   for (const batch of chunk(withTvdb, BATCH_SIZE)) {
-    const { data, error } = await admin
+    // Insert shells only for TVDB ids the catalog doesn't know yet. Existing
+    // rows are left untouched (ON CONFLICT DO NOTHING): they keep their
+    // enriched name/metadata, and re-importing doesn't re-queue the whole
+    // library for TMDB/OMDb enrichment. `name` is NOT NULL and every other
+    // column is enrichment's job, so there are no nulls for the import to fill.
+    const { error: insErr } = await admin
       .from('shows')
       .upsert(
         batch.map((s) => ({
@@ -151,11 +156,20 @@ async function resolveShows(
           metadata_source: IMPORT_SOURCE,
           needs_enrichment: true,
         })),
-        { onConflict: 'tvdb_id' },
-      )
-      .select('id, tvdb_id');
-    if (error) throw new ImportError('shows (tvdb upsert)', error);
-    for (const row of data ?? []) {
+        { onConflict: 'tvdb_id', ignoreDuplicates: true },
+      );
+    if (insErr) throw new ImportError('shows (tvdb insert)', insErr);
+
+    // DO NOTHING returns only the inserted rows, so resolve ids for the whole
+    // batch (new and pre-existing) with a plain lookup.
+    const { data: rows, error: selErr } = await admin
+      .from('shows')
+      .select('id, tvdb_id')
+      .in('tvdb_id', batch.map((s) => s.tvdbId as number));
+    if (selErr) throw new ImportError('shows (tvdb lookup)', selErr);
+    // `imported` keeps its old meaning (shows resolved for this user, new or
+    // already in the catalog) so the job summary doesn't drop to 0.
+    for (const row of rows ?? []) {
       showIdByKey.set(`tvdb:${row.tvdb_id}`, row.id);
       imported += 1;
     }
