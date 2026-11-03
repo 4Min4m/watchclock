@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Flame, Users } from "lucide-react";
+import { Flame } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -59,10 +59,6 @@ export function TrendingRail() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium transition-colors group-hover:text-primary">
                   {t.show_name}
-                </div>
-                <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <Users className="h-2.5 w-2.5" />
-                  {t.watcher_count} watching
                 </div>
               </div>
             </Link>
