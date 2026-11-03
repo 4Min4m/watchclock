@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Globe, Search, SearchX, Sparkles, Tv, Film } from "lucide-react";
+import { Globe, Search, SearchX, Sparkles, TrendingUp, Tv, Film } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { PageHeader, SectionHeader } from "@/components/layout/PageHeader";
 import { ShowCard } from "@/components/media/ShowCard";
@@ -12,6 +12,8 @@ import {
   useBrowseCatalog,
   useBrowseGenres,
   usePersonalRecommendations,
+  useMoviePicks,
+  useTmdbTrending,
   usePopularShows,
   useNewestMovies,
   useLibraryShowIds,
@@ -47,18 +49,23 @@ function ShowsDirectory() {
   const openSearch = useOpenSearch();
   const isMovies = mode === "movie";
 
-  // Personal recs are TV-seeded (show_recommendations edges) — movie mode
-  // skips the query entirely instead of firing it and discarding results.
-  const recs = usePersonalRecommendations(isMovies ? undefined : user?.id);
+  // "For you": TV recs come from show_recommendations edges (seeded + TMDB,
+  // refreshed by the recs_refresh job); movie picks from get_movie_picks.
+  const tvRecs = usePersonalRecommendations(isMovies ? undefined : user?.id);
+  const moviePicks = useMoviePicks(isMovies ? user?.id : undefined);
+  const recs = isMovies ? moviePicks : tvRecs;
+  const trending = useTmdbTrending(mode);
 
   const library = useLibraryShowIds(user?.id);
   const inLibrary = (id: number | string) => library.data?.has(Number(id)) ?? false;
   // Recs for titles you already track don't count as recs here.
   const recRows = (recs.data ?? []).filter((r) => !inLibrary(r.rec_show_id));
-  const hasRecs = !isMovies && recRows.length > 0;
-  // Only fetch the TV fallback once we KNOW recs came back empty.
-  const popular = usePopularShows(!isMovies && !recs.isLoading && !hasRecs);
-  const newestMovies = useNewestMovies(isMovies);
+  const hasRecs = recRows.length > 0;
+  const trendingRows = trending.data ?? [];
+  // Fallbacks only until the weekly TMDB trending import has run.
+  const needFallback = !trending.isLoading && trendingRows.length === 0;
+  const popular = usePopularShows(!isMovies && needFallback);
+  const newestMovies = useNewestMovies(isMovies && needFallback);
 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortId>("name");
@@ -154,52 +161,42 @@ function ShowsDirectory() {
         </div>
       </div>
 
-      {/* Rails: personal recs (TV) → popular fallback (TV) → newest (movies). */}
-      {hasRecs ? (
-        <section className="mb-14">
-          <SectionHeader
-            title="For you"
-            subtitle="Smart recommendations"
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {recRows.map((rec, i) => (
-              <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
-                <RecommendationCard rec={rec} index={i} />
-              </div>
-            ))}
-          </div>
-        </section>
+      {/* Rails: "For you" (personal picks), then "Trending this week" (TMDB,
+          renewed weekly) — or, until that has been imported, popular on
+          WatchClock (TV) / newest in the catalog (movies). */}
+      {hasRecs && (
+        <Rail title="For you" subtitle="Picked from what you watch" icon={<Sparkles className="h-4 w-4" />}>
+          {recRows.map((rec, i) => (
+            <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
+              <RecommendationCard rec={rec} index={i} />
+            </div>
+          ))}
+        </Rail>
+      )}
+      {trendingRows.length > 0 ? (
+        <Rail title="Trending this week" subtitle="Across TMDB, updated weekly" icon={<TrendingUp className="h-4 w-4" />}>
+          {trendingRows.map((s, i) => (
+            <div key={s.id} className="w-48 shrink-0 snap-start">
+              <ShowCard show={s} index={i} />
+            </div>
+          ))}
+        </Rail>
       ) : !isMovies && popularRows.length > 0 ? (
-        <section className="mb-14">
-          <SectionHeader
-            title="Popular on WatchClock"
-            subtitle="Track a show to unlock personal picks"
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {popularRows.map((s, i) => (
-              <div key={s.id} className="w-48 shrink-0 snap-start">
-                <ShowCard show={s} index={i} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <Rail title="Popular on WatchClock" subtitle="What people are watching" icon={<TrendingUp className="h-4 w-4" />}>
+          {popularRows.map((s, i) => (
+            <div key={s.id} className="w-48 shrink-0 snap-start">
+              <ShowCard show={s} index={i} />
+            </div>
+          ))}
+        </Rail>
       ) : isMovies && newestRows.length > 0 ? (
-        <section className="mb-14">
-          <SectionHeader
-            title="New in movies"
-            subtitle="Latest additions to the catalog"
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {newestRows.map((s, i) => (
-              <div key={s.id} className="w-48 shrink-0 snap-start">
-                <ShowCard show={s} index={i} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <Rail title="New in movies" subtitle="Latest additions to the catalog" icon={<Sparkles className="h-4 w-4" />}>
+          {newestRows.map((s, i) => (
+            <div key={s.id} className="w-48 shrink-0 snap-start">
+              <ShowCard show={s} index={i} />
+            </div>
+          ))}
+        </Rail>
       ) : null}
 
       <section>
@@ -273,5 +270,23 @@ function ShowsDirectory() {
         )}
       </section>
     </div>
+  );
+}
+
+function Rail({
+  title, subtitle, icon, children,
+}: {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mb-14">
+      <SectionHeader title={title} subtitle={subtitle} icon={icon} />
+      <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
+        {children}
+      </div>
+    </section>
   );
 }

@@ -77,6 +77,36 @@ export function useBrowseGenres(mode: CatalogMode) {
   });
 }
 
+/**
+ * TMDB's weekly trending titles of one type that are in the catalog and not
+ * in the caller's library (tmdb_trending, refreshed by the weekly
+ * trending_import job). Empty until that job has run once.
+ */
+export function useTmdbTrending(mode: CatalogMode) {
+  return useQuery({
+    queryKey: ["tmdb-trending", mode],
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_tmdb_trending", { p_type: mode, p_limit: 12 });
+      if (error) throw error;
+      return (data ?? []) as BrowseRow[];
+    },
+  });
+}
+
+/** Personal movie picks (TMDB edges from movies you watched, director, genres). */
+export function useMoviePicks(userId?: string) {
+  return useQuery({
+    enabled: !!userId,
+    queryKey: ["movie-picks", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_movie_picks", { p_limit: 12 });
+      if (error) throw error;
+      return (data ?? []) as PersonalRecommendation[];
+    },
+  });
+}
+
 export function usePersonalRecommendations(userId?: string) {
   return useQuery({
     enabled: !!userId,
@@ -131,10 +161,8 @@ export function usePopularShows(enabled: boolean) {
 }
 
 /**
- * Movie mode's rail. The recommendation matrix (204 seeded edges) is
- * TV-only and get_trending_shows predates movie activities, so neither fits;
- * newest enriched movies is honest and always populated. A movie-aware
- * trending variant is on the parked list.
+ * Movie mode's last-resort rail when there are no picks and TMDB trending
+ * hasn't been imported yet: newest enriched movies, always populated.
  */
 export function useNewestMovies(enabled: boolean) {
   return useQuery({
