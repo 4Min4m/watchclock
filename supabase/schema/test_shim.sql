@@ -2,6 +2,8 @@
 -- references, so baseline_*.sql loads into a plain local Postgres for testing:
 --   createdb test && psql -d test -f supabase/schema/test_shim.sql \
 --                 && psql -d test -f supabase/schema/baseline_2026-10-12.sql
+-- baseline_*.sql is git-ignored on purpose: download it from the "Schema dump"
+-- GitHub Action and place it next to this file.
 -- Not for production. auth.uid() reads the request.jwt.claim.sub setting, so a
 -- test can impersonate a user with:  set request.jwt.claim.sub = '<uuid>';
 do $$ begin
