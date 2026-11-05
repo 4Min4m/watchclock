@@ -648,6 +648,89 @@ async function runOmdbBackfill(admin: SupabaseClient): Promise<Response> {
   return json({ mode: "omdb_backfill", candidates: rows.length, ...tally }, 200);
 }
 
+// ---------------------------------------------------------------------------
+// Recommendation refresh (?mode=recs_refresh): TMDB /recommendations for
+// library titles whose edges are missing or older than 14 days (see
+// recs_refresh_candidates). apply_tmdb_recommendations replaces the title's
+// TMDB edges, linking only titles already in the catalog, and stamps
+// recs_checked_at — also when TMDB returns nothing, so a title isn't retried
+// every run.
+// ---------------------------------------------------------------------------
+const RECS_BATCH = 20;
+
+interface TmdbListItem {
+  id: number;
+  name?: string;
+  title?: string;
+  media_type?: string;
+}
+
+async function runRecsRefresh(admin: SupabaseClient): Promise<Response> {
+  const { data, error } = await admin.rpc("recs_refresh_candidates", { p_limit: RECS_BATCH });
+  if (error) return json({ error: `candidates failed: ${error.message}` }, 500);
+
+  const rows = (data ?? []) as Array<{ id: number; tmdb_id: number; type: "tv" | "movie" }>;
+  const tally = { checked: 0, edges: 0, failed: 0 };
+  for (const row of rows) {
+    let items: Array<{ tmdb_id: number; name: string }> = [];
+    try {
+      const res = await tmdb<{ results?: TmdbListItem[] }>(`/${row.type}/${row.tmdb_id}/recommendations`);
+      items = (res.results ?? [])
+        .map((r) => ({ tmdb_id: r.id, name: (r.name ?? r.title ?? "").trim() }))
+        .filter((r) => r.tmdb_id > 0 && r.name !== "");
+    } catch (err) {
+      if (!(err instanceof TmdbNotFound)) {
+        tally.failed += 1;
+        console.error(`[enrich-shows] recs ${row.type}/${row.tmdb_id}:`, err instanceof Error ? err.message : err);
+        continue; // not stamped: retried on a later run
+      }
+      // 404: the title is gone from TMDB — stamp it with no edges.
+    }
+    const { data: n, error: applyErr } = await admin.rpc("apply_tmdb_recommendations", {
+      p_source: row.id,
+      p_items: items,
+    });
+    if (applyErr) {
+      tally.failed += 1;
+      console.error(`[enrich-shows] apply recs ${row.id}: ${applyErr.message}`);
+      continue;
+    }
+    tally.checked += 1;
+    tally.edges += (n as number) ?? 0;
+  }
+  console.log(`[enrich-shows] recs_refresh: ${JSON.stringify(tally)}`);
+  return json({ mode: "recs_refresh", candidates: rows.length, ...tally }, 200);
+}
+
+// ---------------------------------------------------------------------------
+// Trending import (?mode=trending_import): TMDB's weekly trending TV and
+// movies (first page of each, 20 titles) into tmdb_trending. Titles missing
+// from the catalog are added as shells and enriched by the regular cron.
+// ---------------------------------------------------------------------------
+async function runTrendingImport(admin: SupabaseClient): Promise<Response> {
+  const out: Record<string, number | string> = {};
+  for (const type of ["tv", "movie"] as const) {
+    try {
+      const res = await tmdb<{ results?: TmdbListItem[] }>(`/trending/${type}/week`);
+      const items = (res.results ?? [])
+        .map((r) => ({ tmdb_id: r.id, name: (r.name ?? r.title ?? "").trim() }))
+        .filter((r) => r.tmdb_id > 0 && r.name !== "");
+      if (items.length === 0) {
+        out[type] = "empty response, kept previous list";
+        continue;
+      }
+      const { data, error } = await admin.rpc("apply_tmdb_trending", { p_type: type, p_items: items });
+      if (error) throw new Error(error.message);
+      out[type] = data as number;
+    } catch (err) {
+      out[type] = `failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  console.log(`[enrich-shows] trending_import: ${JSON.stringify(out)}`);
+  const failed = Object.values(out).some((v) => typeof v === "string" && v.startsWith("failed"));
+  return json({ mode: "trending_import", ...out }, failed ? 500 : 200);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
@@ -705,9 +788,10 @@ Deno.serve(async (req) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  if (url.searchParams.get("mode") === "omdb_backfill") {
-    return await runOmdbBackfill(admin);
-  }
+  const mode = url.searchParams.get("mode");
+  if (mode === "omdb_backfill") return await runOmdbBackfill(admin);
+  if (mode === "recs_refresh") return await runRecsRefresh(admin);
+  if (mode === "trending_import") return await runTrendingImport(admin);
 
   try {
     // CLAIM: call the single, unambiguous RPC (migration 0007 removed the

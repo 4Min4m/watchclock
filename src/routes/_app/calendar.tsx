@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -10,12 +10,22 @@ import { Button } from "@/components/ui/button";
 import type { CalendarEpisode } from "@/lib/types";
 import { seo } from "@/lib/seo";
 import { CalendarEpisodeCard } from "@/components/calendar/CalendarEpisodeCard";
+import { MovieCalendar } from "@/components/calendar/MovieCalendar";
+import { ModeToggle } from "@/components/layout/ModeToggle";
+
+const appRoute = getRouteApi("/_app");
 
 export const Route = createFileRoute("/_app/calendar")({
   ssr: false,
   head: () => ({ meta: seo({ title: "Calendar" }) }),
-  component: CalendarPage,
+  component: CalendarRoute,
 });
+
+/** TV: week-by-week episode agenda. Movies: upcoming releases list. */
+function CalendarRoute() {
+  const { mode } = appRoute.useSearch();
+  return mode === "movie" ? <MovieCalendar /> : <CalendarPage />;
+}
 
 /** air_date is a bare calendar date; construct from parts so it stays in the
  *  user's LOCAL day rather than parsing as UTC midnight (which shifts west of
@@ -113,6 +123,7 @@ function CalendarPage() {
         <span className="text-[13px] text-muted-foreground">
           {format(weekStart, "MMM d")} – {format(weekEnd, "MMM d, yyyy")}
         </span>
+        <ModeToggle className="ml-auto" />
       </div>
 
       {/* Agenda */}

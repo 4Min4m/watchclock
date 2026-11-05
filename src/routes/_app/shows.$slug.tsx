@@ -9,14 +9,20 @@ import {
   Loader2,
   Star,
   AlertTriangle,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import { supabase, backdropUrl } from "@/lib/supabase";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useAuth } from "@/lib/auth";
-import type { Show, Season, Episode } from "@/lib/types";
-import { parseShowSlug } from "@/lib/types";
+import type { Show, Season, Episode, WatchlistStatus } from "@/lib/types";
+import { parseShowSlug, WATCHLIST_STATUS_LABEL } from "@/lib/types";
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
+  DropdownMenuItem, DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
 import { track } from "@/lib/analytics";
@@ -26,6 +32,10 @@ import { CommentThread } from "@/components/show-detail/CommentThread";
 import { MovieDetail } from "@/components/show-detail/MovieDetail";
 import { RatingControl } from "@/components/show-detail/RatingControl";
 import { CastRow } from "@/components/show-detail/CastRow";
+
+const STATUS_MENU: WatchlistStatus[] = [
+  "watching", "plan_to_watch", "on_hold", "completed", "dropped", "archived",
+];
 
 export const Route = createFileRoute("/_app/shows/$slug")({
   ssr: false,
@@ -140,8 +150,7 @@ function ShowDetail() {
     },
   });
 
-  const isWatching = watchlistEntryQ.data?.status === "watching";
-  const isPlanned = watchlistEntryQ.data?.status === "plan_to_watch";
+  const currentStatus = (watchlistEntryQ.data?.status ?? null) as WatchlistStatus | null;
 
   // Favorite query
   const favQ = useQuery({
@@ -196,11 +205,13 @@ function ShowDetail() {
   });
 
   const toggleWatchlist = useMutation({
-    mutationFn: async (status: "watching" | "plan_to_watch") => {
+    // A status sets it (adding the show if needed); "remove" takes it out of
+    // the library.
+    mutationFn: async (status: WatchlistStatus | "remove") => {
       if (!user) throw new Error("Not signed in");
       const current = watchlistEntryQ.data;
-      if (current?.status === status) {
-        // Second click on the active state = undo (remove from watchlist).
+      if (status === "remove") {
+        if (!current) return { action: "removed" as const, status };
         const { error } = await supabase
           .from("watchlist_items")
           .delete()
@@ -208,6 +219,7 @@ function ShowDetail() {
         if (error) throw error;
         return { action: "removed" as const, status };
       }
+      if (current?.status === status) return { action: "unchanged" as const, status };
       const { error } = await supabase.from("watchlist_items").upsert(
         { user_id: user.id, show_id: id, status },
         { onConflict: "user_id,show_id" },
@@ -216,12 +228,11 @@ function ShowDetail() {
       return { action: "set" as const, status };
     },
     onSuccess: ({ action, status }) => {
+      if (action === "unchanged") return;
       toast.success(
         action === "removed"
-          ? "Removed from your list"
-          : status === "watching"
-          ? "Marked as watching"
-          : "Added to watchlist",
+          ? "Removed from your library"
+          : `Status: ${WATCHLIST_STATUS_LABEL[status as WatchlistStatus]}`,
       );
       if (action === "set") {
         track("watchlist_item_added", { source: "show_detail", status });
@@ -448,32 +459,63 @@ function ShowDetail() {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => toggleWatchlist.mutate("watching")}
-                disabled={toggleWatchlist.isPending}
-                className={`flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-bold transition-colors disabled:opacity-60 ${
-                  isWatching
-                    ? "border border-border-control text-foreground hover:bg-surface-elevated"
-                    : "bg-primary text-primary-foreground hover:bg-[#E3B765]"
-                }`}
-              >
-                {isWatching ? <Check className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                {isWatching ? "Watching" : "Mark as watching"}
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleWatchlist.mutate("plan_to_watch")}
-                disabled={toggleWatchlist.isPending}
-                className={`flex h-10 items-center gap-1.5 rounded-[10px] border px-4 text-[13px] font-semibold transition-colors disabled:opacity-60 ${
-                  isPlanned
-                    ? "border-primary text-primary"
-                    : "border-border-control text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Bookmark className={`h-4 w-4 ${isPlanned ? "fill-current" : ""}`} />
-                {isPlanned ? "On watchlist" : "Watchlist"}
-              </button>
+              {currentStatus ? (
+                // In the library: one menu with every status (same set as the
+                // Library page) plus remove.
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={toggleWatchlist.isPending}
+                    className="flex h-10 items-center gap-1.5 rounded-[10px] border border-border-control px-4 text-[13px] font-bold text-foreground transition-colors hover:bg-surface-elevated disabled:opacity-60"
+                  >
+                    {toggleWatchlist.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : currentStatus === "plan_to_watch" ? (
+                      <Bookmark className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Check className="h-4 w-4" />
+                    )}
+                    {WATCHLIST_STATUS_LABEL[currentStatus]}
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {STATUS_MENU.map((st) => (
+                      <DropdownMenuItem key={st} onSelect={() => toggleWatchlist.mutate(st)}>
+                        <Check className={`mr-2 h-3.5 w-3.5 ${st === currentStatus ? "" : "opacity-0"}`} />
+                        {WATCHLIST_STATUS_LABEL[st]}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => toggleWatchlist.mutate("remove")}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      <X className="mr-2 h-3.5 w-3.5" />
+                      Remove from library
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => toggleWatchlist.mutate("watching")}
+                    disabled={toggleWatchlist.isPending}
+                    className="flex h-10 items-center gap-1.5 rounded-[10px] bg-primary px-4 text-[13px] font-bold text-primary-foreground transition-colors hover:bg-[#E3B765] disabled:opacity-60"
+                  >
+                    <Play className="h-4 w-4" />
+                    Mark as watching
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleWatchlist.mutate("plan_to_watch")}
+                    disabled={toggleWatchlist.isPending}
+                    className="flex h-10 items-center gap-1.5 rounded-[10px] border border-border-control px-4 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60"
+                  >
+                    <Bookmark className="h-4 w-4" />
+                    Watchlist
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => toggleFavorite.mutate()}

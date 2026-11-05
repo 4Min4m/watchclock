@@ -108,7 +108,17 @@ function PageShell({
             {count.toLocaleString()} {count === 1 ? "title" : "titles"} tracked
           </p>
         </div>
-        <ModeToggle />
+        <div className="flex items-center gap-2">
+          {/* The watch-history timeline (and per-watch deletes) lives only on
+              /history; ?mode carries over via the _app search middleware. */}
+          <Link
+            to="/history"
+            className="rounded-full border border-border-control px-3.5 py-1.5 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            History
+          </Link>
+          <ModeToggle />
+        </div>
       </div>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2">{chips}</div>

@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Globe, Search, SearchX, Sparkles, Tv, Film } from "lucide-react";
+import { Globe, Search, SearchX, Sparkles, TrendingUp, Tv, Film } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { PageHeader, SectionHeader } from "@/components/layout/PageHeader";
 import { ShowCard } from "@/components/media/ShowCard";
@@ -8,8 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { seo } from "@/lib/seo";
 import {
-  useCatalog,
+  BROWSE_PAGE,
+  useBrowseCatalog,
+  useBrowseGenres,
   usePersonalRecommendations,
+  useMoviePicks,
+  useTmdbTrending,
   usePopularShows,
   useNewestMovies,
   useLibraryShowIds,
@@ -30,8 +34,8 @@ export const Route = createFileRoute("/_app/shows/")({
   component: ShowsDirectory,
 });
 
-/** Cards rendered per step in the "All" grid (a full catalog is 1,000+). */
-const GRID_STEP = 60;
+/** Server round-trip only after typing pauses. */
+const QUERY_DEBOUNCE_MS = 250;
 
 const SORTS = [
   { id: "name", label: "A–Z" },
@@ -45,25 +49,38 @@ function ShowsDirectory() {
   const openSearch = useOpenSearch();
   const isMovies = mode === "movie";
 
-  const catalog = useCatalog(mode);
-  // Personal recs are TV-seeded (show_recommendations edges) — movie mode
-  // skips the query entirely instead of firing it and discarding results.
-  const recs = usePersonalRecommendations(isMovies ? undefined : user?.id);
+  // "For you": TV recs come from show_recommendations edges (seeded + TMDB,
+  // refreshed by the recs_refresh job); movie picks from get_movie_picks.
+  const tvRecs = usePersonalRecommendations(isMovies ? undefined : user?.id);
+  const moviePicks = useMoviePicks(isMovies ? user?.id : undefined);
+  const recs = isMovies ? moviePicks : tvRecs;
+  const trending = useTmdbTrending(mode);
 
   const library = useLibraryShowIds(user?.id);
   const inLibrary = (id: number | string) => library.data?.has(Number(id)) ?? false;
   // Recs for titles you already track don't count as recs here.
   const recRows = (recs.data ?? []).filter((r) => !inLibrary(r.rec_show_id));
-  const hasRecs = !isMovies && recRows.length > 0;
-  // Only fetch the TV fallback once we KNOW recs came back empty.
-  const popular = usePopularShows(!isMovies && !recs.isLoading && !hasRecs);
-  const newestMovies = useNewestMovies(isMovies);
-  // Hold the grid until we know what to hide, so tracked titles don't flash in.
-  const gridLoading = catalog.isLoading || (!!user?.id && library.isPending);
+  const hasRecs = recRows.length > 0;
+  const trendingRows = trending.data ?? [];
+  // Fallbacks only until the weekly TMDB trending import has run.
+  const needFallback = !trending.isLoading && trendingRows.length === 0;
+  const popular = usePopularShows(!isMovies && needFallback);
+  const newestMovies = useNewestMovies(isMovies && needFallback);
 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortId>("name");
   const [genre, setGenre] = useState<string | null>(null);
+
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), QUERY_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  // Server-side paging: library titles are excluded by the RPC itself.
+  const catalog = useBrowseCatalog({ mode, genre, sort, query: debouncedQuery });
+  const genres = useBrowseGenres(mode).data ?? [];
+  const gridLoading = catalog.isPending;
 
   // Genre vocabularies differ between catalogs ("Talk" vs "Thriller"); a
   // stale selection would filter the other mode down to zero rows.
@@ -71,38 +88,11 @@ function ShowsDirectory() {
     setGenre(null);
   }, [mode]);
 
-  const genres = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of catalog.data ?? []) for (const g of s.genres ?? []) set.add(g);
-    return Array.from(set).sort().slice(0, 12);
-  }, [catalog.data]);
-
+  const pages = catalog.data?.pages;
+  const visible = useMemo(() => (pages ?? []).flatMap((p) => p.rows), [pages]);
   // Titles matching the text filter that are hidden because they're already
   // in the library — surfaced in the empty state so "no results" isn't a lie.
-  const [filtered, hiddenMatches] = useMemo(() => {
-    let list = [...(catalog.data ?? [])];
-    let hidden = 0;
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      list = list.filter((s) => s.name.toLowerCase().includes(q));
-    }
-    const before = list.length;
-    list = list.filter((s) => !inLibrary(s.id));
-    if (query.trim()) hidden = before - list.length;
-    if (genre) list = list.filter((s) => s.genres?.includes(genre));
-    if (sort === "recent") {
-      list.sort((a, b) =>
-        (b.first_air_date ?? "").localeCompare(a.first_air_date ?? ""),
-      );
-    }
-    return [list, hidden] as const;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalog.data, library.data, query, genre, sort]);
-
-  const [shown, setShown] = useState({ key: "", n: GRID_STEP });
-  const gridKey = `${mode}|${query}|${genre}|${sort}`;
-  const limit = shown.key === gridKey ? shown.n : GRID_STEP;
-  const visible = filtered.slice(0, limit);
+  const hiddenMatches = pages?.[0]?.hidden_matches ?? 0;
 
   const popularRows = (popular.data ?? []).filter((s) => !inLibrary(s.id));
   const newestRows = (newestMovies.data ?? []).filter((s) => !inLibrary(s.id));
@@ -171,52 +161,42 @@ function ShowsDirectory() {
         </div>
       </div>
 
-      {/* Rails: personal recs (TV) → popular fallback (TV) → newest (movies). */}
-      {hasRecs ? (
-        <section className="mb-14">
-          <SectionHeader
-            title="For you"
-            subtitle="Smart recommendations"
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {recRows.map((rec, i) => (
-              <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
-                <RecommendationCard rec={rec} index={i} />
-              </div>
-            ))}
-          </div>
-        </section>
+      {/* Rails: "For you" (personal picks), then "Trending this week" (TMDB,
+          renewed weekly) — or, until that has been imported, popular on
+          WatchClock (TV) / newest in the catalog (movies). */}
+      {hasRecs && (
+        <Rail title="For you" subtitle="Picked from what you watch" icon={<Sparkles className="h-4 w-4" />}>
+          {recRows.map((rec, i) => (
+            <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
+              <RecommendationCard rec={rec} index={i} />
+            </div>
+          ))}
+        </Rail>
+      )}
+      {trendingRows.length > 0 ? (
+        <Rail title="Trending this week" subtitle="Across TMDB, updated weekly" icon={<TrendingUp className="h-4 w-4" />}>
+          {trendingRows.map((s, i) => (
+            <div key={s.id} className="w-48 shrink-0 snap-start">
+              <ShowCard show={s} index={i} />
+            </div>
+          ))}
+        </Rail>
       ) : !isMovies && popularRows.length > 0 ? (
-        <section className="mb-14">
-          <SectionHeader
-            title="Popular on WatchClock"
-            subtitle="Track a show to unlock personal picks"
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {popularRows.map((s, i) => (
-              <div key={s.id} className="w-48 shrink-0 snap-start">
-                <ShowCard show={s} index={i} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <Rail title="Popular on WatchClock" subtitle="What people are watching" icon={<TrendingUp className="h-4 w-4" />}>
+          {popularRows.map((s, i) => (
+            <div key={s.id} className="w-48 shrink-0 snap-start">
+              <ShowCard show={s} index={i} />
+            </div>
+          ))}
+        </Rail>
       ) : isMovies && newestRows.length > 0 ? (
-        <section className="mb-14">
-          <SectionHeader
-            title="New in movies"
-            subtitle="Latest additions to the catalog"
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
-            {newestRows.map((s, i) => (
-              <div key={s.id} className="w-48 shrink-0 snap-start">
-                <ShowCard show={s} index={i} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <Rail title="New in movies" subtitle="Latest additions to the catalog" icon={<Sparkles className="h-4 w-4" />}>
+          {newestRows.map((s, i) => (
+            <div key={s.id} className="w-48 shrink-0 snap-start">
+              <ShowCard show={s} index={i} />
+            </div>
+          ))}
+        </Rail>
       ) : null}
 
       <section>
@@ -231,7 +211,14 @@ function ShowsDirectory() {
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
-        ) : filtered.length ? (
+        ) : catalog.isError ? (
+          <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
+            Couldn't load the catalog.{" "}
+            <button type="button" className="underline" onClick={() => catalog.refetch()}>
+              Try again
+            </button>
+          </div>
+        ) : visible.length ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {visible.map((s, i) => (
               <ShowCard key={s.id} show={s} index={i} />
@@ -270,17 +257,36 @@ function ShowsDirectory() {
             )}
           </div>
         )}
-        {!gridLoading && visible.length < filtered.length && (
+        {!gridLoading && catalog.hasNextPage && (
           <div className="mt-8 flex justify-center">
             <Button
               variant="outline"
-              onClick={() => setShown({ key: gridKey, n: limit + GRID_STEP })}
+              disabled={catalog.isFetchingNextPage}
+              onClick={() => catalog.fetchNextPage()}
             >
-              Load more
+              {catalog.isFetchingNextPage ? "Loading…" : `Load ${BROWSE_PAGE} more`}
             </Button>
           </div>
         )}
       </section>
     </div>
+  );
+}
+
+function Rail({
+  title, subtitle, icon, children,
+}: {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mb-14">
+      <SectionHeader title={title} subtitle={subtitle} icon={icon} />
+      <div className="no-scrollbar -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 md:-mx-10 md:px-10">
+        {children}
+      </div>
+    </section>
   );
 }
