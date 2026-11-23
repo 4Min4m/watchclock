@@ -165,7 +165,7 @@ function ShowsDirectory() {
           renewed weekly) — or, until that has been imported, popular on
           WatchClock (TV) / newest in the catalog (movies). */}
       {hasRecs && (
-        <Rail title="For you" subtitle="Picked from what you watch" icon={<Sparkles className="h-4 w-4" />}>
+        <Rail title="For you" subtitle="Based on your watchlist" icon={<Sparkles className="h-4 w-4" />}>
           {recRows.map((rec, i) => (
             <div key={rec.rec_show_id} className="w-48 shrink-0 snap-start">
               <RecommendationCard rec={rec} index={i} />
@@ -174,7 +174,7 @@ function ShowsDirectory() {
         </Rail>
       )}
       {trendingRows.length > 0 ? (
-        <Rail title="Trending this week" subtitle="Across TMDB, updated weekly" icon={<TrendingUp className="h-4 w-4" />}>
+        <Rail title="Trending this week" subtitle="Suggestions" icon={<TrendingUp className="h-4 w-4" />}>
           {trendingRows.map((s, i) => (
             <div key={s.id} className="w-48 shrink-0 snap-start">
               <ShowCard show={s} index={i} />
@@ -202,7 +202,7 @@ function ShowsDirectory() {
       <section>
         <SectionHeader
           title={isMovies ? "All movies" : "All shows"}
-          subtitle="Not in your library yet"
+          subtitle="Add to your library"
           icon={isMovies ? <Film className="h-4 w-4" /> : <Tv className="h-4 w-4" />}
         />
         {gridLoading ? (
