@@ -26,6 +26,7 @@
  *     import context is a TV tracker).
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { fetchTvmazeEpisodes, lookupTvmazeId, TvmazeRateLimited } from "./tvmaze.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -731,6 +732,65 @@ async function runTrendingImport(admin: SupabaseClient): Promise<Response> {
   return json({ mode: "trending_import", ...out }, failed ? 500 : 200);
 }
 
+// ---------------------------------------------------------------------------
+// Air times (?mode=airtimes): exact release times from TVmaze for shows someone is
+// watching with an episode in the next 30 days (tvmaze_candidates). apply_tvmaze_airtimes
+// stores a time only where TVmaze has a real airtime and stamps tvmaze_checked_at, also
+// when TVmaze has no match, so a show isn't retried every run. Stops on HTTP 429.
+// ---------------------------------------------------------------------------
+const AIRTIMES_BATCH = 25;
+
+async function runAirtimes(admin: SupabaseClient): Promise<Response> {
+  const { data, error } = await admin.rpc("tvmaze_candidates", { p_limit: AIRTIMES_BATCH });
+  if (error) return json({ error: `candidates failed: ${error.message}` }, 500);
+
+  const rows = (data ?? []) as Array<{
+    id: number;
+    tvmaze_id: number | null;
+    imdb_id: string | null;
+    tvdb_id: number | null;
+  }>;
+  const tally = { checked: 0, no_match: 0, stamped_episodes: 0, failed: 0, stopped_on_limit: false };
+  for (const row of rows) {
+    let tvmazeId: number | null = row.tvmaze_id;
+    let items: unknown[] = [];
+    try {
+      if (tvmazeId === null) tvmazeId = await lookupTvmazeId(row.imdb_id, row.tvdb_id);
+      let eps = tvmazeId === null ? null : await fetchTvmazeEpisodes(tvmazeId);
+      if (eps === null && row.tvmaze_id !== null) {
+        // stored id no longer exists on TVmaze (deleted or merged there): look it up again
+        tvmazeId = await lookupTvmazeId(row.imdb_id, row.tvdb_id);
+        eps = tvmazeId === null ? null : await fetchTvmazeEpisodes(tvmazeId);
+      }
+      if (eps === null) tvmazeId = null;
+      items = eps ?? [];
+    } catch (err) {
+      if (err instanceof TvmazeRateLimited) {
+        tally.stopped_on_limit = true;
+        break;
+      }
+      tally.failed += 1;
+      console.error(`[enrich-shows] airtimes ${row.id}:`, err instanceof Error ? err.message : err);
+      continue; // not stamped: retried on a later run
+    }
+    const { data: n, error: applyErr } = await admin.rpc("apply_tvmaze_airtimes", {
+      p_show: row.id,
+      p_tvmaze_id: tvmazeId,
+      p_items: items,
+    });
+    if (applyErr) {
+      tally.failed += 1;
+      console.error(`[enrich-shows] apply airtimes ${row.id}: ${applyErr.message}`);
+      continue;
+    }
+    tally.checked += 1;
+    if (tvmazeId === null) tally.no_match += 1;
+    tally.stamped_episodes += (n as number) ?? 0;
+  }
+  console.log(`[enrich-shows] airtimes: ${JSON.stringify(tally)}`);
+  return json({ mode: "airtimes", candidates: rows.length, ...tally }, 200);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
@@ -792,6 +852,7 @@ Deno.serve(async (req) => {
   if (mode === "omdb_backfill") return await runOmdbBackfill(admin);
   if (mode === "recs_refresh") return await runRecsRefresh(admin);
   if (mode === "trending_import") return await runTrendingImport(admin);
+  if (mode === "airtimes") return await runAirtimes(admin);
 
   try {
     // CLAIM: call the single, unambiguous RPC (migration 0007 removed the

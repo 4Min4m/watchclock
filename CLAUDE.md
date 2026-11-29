@@ -37,6 +37,12 @@ Start every session by reading this file, then the newest `docs/handoff-*.md`.
    createdb test && psql -d test -f supabase/schema/test_shim.sql \
                  && psql -d test -f supabase/schema/baseline_<date>.sql
    ```
+   Production is **Postgres 17** (the dump uses the PG17-only `MAINTAIN` privilege). The
+   "watchclock" cloud environment's setup script installs PG17 binaries in `/opt/pg17`
+   (apt.postgresql.org is blocked); start a server with
+   `su postgres -c "/opt/pg17/bin/initdb -D /var/lib/pg17data -U postgres -A trust"` (once) and
+   `su postgres -c "/opt/pg17/bin/pg_ctl -D /var/lib/pg17data -o '-p 5433 -k /tmp' -l /var/lib/pg17data/log start"`,
+   then `export PGHOST=/tmp PGPORT=5433 PGUSER=postgres`. A container restart stops it.
    Apply any `supabase/sql/*` newer than the dump. Load realistic fixtures **through the real
    triggers**. Test as the real role:
    `set role authenticated; set request.jwt.claim.sub = '<uuid>';`

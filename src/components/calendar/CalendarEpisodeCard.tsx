@@ -55,6 +55,11 @@ export function CalendarEpisodeCard({ episode: ep }: { episode: CalendarEpisode 
     onError: (e) => toast.error((e as Error).message),
   });
 
+  // Local release time, in the viewer's own time zone and 12/24-hour convention.
+  const airTime = ep.air_at
+    ? new Date(ep.air_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : null;
+
   const tag = ep.is_series_premiere
     ? "Series premiere"
     : ep.is_season_finale
@@ -84,6 +89,18 @@ export function CalendarEpisodeCard({ episode: ep }: { episode: CalendarEpisode 
             {ep.show_name}
           </div>
           <div className="truncate text-[12.5px] text-muted-foreground">
+            {airTime && (
+              <>
+                <span
+                  className="font-mono-labels"
+                  title={ep.air_time_source === "usual" ? "Usual release time for this service" : "Release time"}
+                >
+                  {ep.air_time_source === "usual" ? "~" : ""}
+                  {airTime}
+                </span>
+                <span className="text-[#3A3A42]"> · </span>
+              </>
+            )}
             <span className="font-mono-labels text-[#C9C9CF]">{epCode}</span>
             {ep.episode_name ? (
               <>
