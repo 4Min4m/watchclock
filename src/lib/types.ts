@@ -110,7 +110,11 @@ export interface CalendarEpisode {
   season_number: number;
   episode_number: number;
   episode_name: string | null;
-  air_date: string; // YYYY-MM-DD
+  air_date: string; // YYYY-MM-DD, origin-country date from TMDB
+  /** Exact release time (ISO, UTC) when known: TVmaze airtime, or the streaming
+   *  service's usual release time. null = date only. */
+  air_at: string | null;
+  air_time_source: "tvmaze" | "usual" | null;
   is_watched: boolean;
   is_series_premiere: boolean;
   is_season_premiere: boolean;

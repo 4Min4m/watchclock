@@ -59,7 +59,7 @@ const SPECS = [
     icon: Clapperboard,
     label: "Catalog",
     value: "Powered by TMDB",
-    detail: "Posters, air dates and episode data come from The Movie Database — not typed in by hand.",
+    detail: "Posters, air dates and episode data come from The Movie Database, and exact air times from TVmaze — not typed in by hand.",
   },
 ];
 
