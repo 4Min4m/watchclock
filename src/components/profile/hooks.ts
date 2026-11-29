@@ -64,7 +64,7 @@ export function useUserStats(userId?: string) {
       const row = (Array.isArray(data) ? data[0] : data) as UserStats | null;
       return row ?? {
         total_episodes: 0, total_minutes: 0, completed_shows_count: 0,
-        followers_count: 0, following_count: 0,
+        followers_count: 0, following_count: 0, total_movies: 0, total_movie_minutes: 0,
       };
     },
   });

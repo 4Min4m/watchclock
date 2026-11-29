@@ -182,6 +182,12 @@ function omdbFields(o: OmdbOutcome): Record<string, unknown> {
   return {};
 }
 
+/** TMDB sometimes sends "" for a missing IMDb id; the DB stores null (shows_imdb_id_not_blank). */
+function imdbOrNull(id: string | null | undefined): string | null {
+  const v = (id ?? "").trim();
+  return v === "" ? null : v;
+}
+
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body, null, 2), {
     status,
@@ -440,13 +446,14 @@ async function resolveMedia(show: ClaimedShow, seriesOnly = false): Promise<Reso
 // ---------------------------------------------------------------------------
 async function enrichMovie(admin: SupabaseClient, show: ClaimedShow, tmdbId: number) {
   const m = await tmdb<MovieDetails>(`/movie/${tmdbId}`, { append_to_response: "credits" });
-  const omdb = await fetchOmdbExtras(m.imdb_id);
+  const imdbId = imdbOrNull(m.imdb_id);
+  const omdb = await fetchOmdbExtras(imdbId);
   const { error } = await admin
     .from("shows")
     .update({
       type: "movie",
       tmdb_id: m.id,
-      imdb_id: m.imdb_id,
+      imdb_id: imdbId,
       name: m.title || show.name,
       overview: m.overview,
       status: m.status,
@@ -474,14 +481,15 @@ async function enrichTv(admin: SupabaseClient, show: ClaimedShow, tmdbId: number
   const details = await tmdb<TvDetails>(`/tv/${tmdbId}`, {
     append_to_response: "external_ids,credits",
   });
-  const omdb = await fetchOmdbExtras(details.external_ids?.imdb_id ?? null);
+  const imdbId = imdbOrNull(details.external_ids?.imdb_id);
+  const omdb = await fetchOmdbExtras(imdbId);
 
   const { error: showErr } = await admin
     .from("shows")
     .update({
       type: "tv",
       tmdb_id: details.id,
-      imdb_id: details.external_ids?.imdb_id ?? null,
+      imdb_id: imdbId,
       name: details.name || show.name,
       overview: details.overview,
       status: normalizeTvStatus(details.status),

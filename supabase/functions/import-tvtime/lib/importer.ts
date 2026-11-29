@@ -234,7 +234,7 @@ async function resolveShows(
 // ---------------------------------------------------------------------------
 // Phase 2 — resolve seasons + episodes (natural key: show/season/episode)
 // ---------------------------------------------------------------------------
-async function resolveEpisodes(
+export async function resolveEpisodes(
   admin: SupabaseClient,
   parsed: ParsedExport,
   showIdByKey: Map<string, number>,
@@ -274,6 +274,13 @@ async function resolveEpisodes(
     const showId = sKey ? showIdByKey.get(sKey) : undefined;
     if (showId === undefined) {
       failRow('Could not resolve show for episode row', rec);
+      return;
+    }
+    if (movieShowIds.has(showId)) {
+      // The catalog has this id as a MOVIE (e.g. a TVDB id resolved to a TMDB film).
+      // Writing seasons/episodes for it is rejected by trg_seasons_not_movie and would
+      // abort the whole import, so skip just this row and report it.
+      failRow('Episode row for a title the catalog has as a movie; skipped', rec);
       return;
     }
     const eKey = `${showId}:${rec.seasonNumber}:${rec.episodeNumber}`;
