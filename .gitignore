@@ -86,6 +86,7 @@ dist-ssr
 # Supabase CLI local link state (contains project-ref/pooler URL — not app secrets,
 # but does not belong in the repo). Was previously committed by mistake.
 supabase/.temp/
+**/supabase/.temp/
 
 # Production schema dumps stay local (they expose RLS policies and function
 # bodies). Download from the "Schema dump" action and place them here.
