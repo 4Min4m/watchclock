@@ -7,7 +7,9 @@ import type { UserStats } from "@/lib/types";
 const CYBORG_THRESHOLD = 5000;
 
 export function StatsRow({ stats, loading }: { stats?: UserStats; loading: boolean }) {
-  const minutes = stats?.total_minutes ?? 0;
+  // Watch time = TV + movies (as the Dashboard's total). total_movie_minutes is
+  // undefined until 2026-11-29_small_fixes.sql is live, hence the ?? 0.
+  const minutes = (stats?.total_minutes ?? 0) + (stats?.total_movie_minutes ?? 0);
   const episodes = stats?.total_episodes ?? 0;
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);

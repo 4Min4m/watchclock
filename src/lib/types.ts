@@ -240,6 +240,8 @@ export interface UserStats {
   completed_shows_count: number;
   followers_count: number;
   following_count: number;
+  total_movies: number;
+  total_movie_minutes: number;
 }
 
 
