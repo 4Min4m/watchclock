@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase, backdropUrl } from "@/lib/supabase";
+import { fetchAllRows } from "@/lib/paging";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -99,14 +100,18 @@ function ShowDetail() {
     enabled: isTv,
     queryKey: ["episodes", id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("episodes")
-        .select("*")
-        .eq("show_id", id)
-        .order("season_number", { ascending: true })
-        .order("episode_number", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as Episode[];
+      // Paged: long-running shows have more than PostgREST's 1,000-row cap
+      // (largest in the catalog: 3,461 episodes).
+      return fetchAllRows<Episode>((from, to) =>
+        supabase
+          .from("episodes")
+          .select("*")
+          .eq("show_id", id)
+          .order("season_number", { ascending: true })
+          .order("episode_number", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
     },
   });
 
@@ -118,15 +123,17 @@ function ShowDetail() {
     enabled: !!user?.id && isTv,
     queryKey: ["watched", id, user?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("user_watch_history")
-        .select("episode_id, episodes!inner(show_id)")
-        .eq("user_id", user!.id)
-        .eq("episodes.show_id", id);
-      if (error) throw error;
-      return new Set(
-        ((data ?? []) as Array<{ episode_id: number }>).map((r) => r.episode_id),
+      // One row per watch (rewatches included), so paged like episodes.
+      const rows = await fetchAllRows<{ episode_id: number }>((from, to) =>
+        supabase
+          .from("user_watch_history")
+          .select("episode_id, episodes!inner(show_id)")
+          .eq("user_id", user!.id)
+          .eq("episodes.show_id", id)
+          .order("id", { ascending: true })
+          .range(from, to),
       );
+      return new Set(rows.map((r) => Number(r.episode_id)));
     },
   });
 
