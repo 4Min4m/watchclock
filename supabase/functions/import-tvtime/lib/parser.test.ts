@@ -7,7 +7,7 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { zipSync } from "npm:fflate@0.8.2";
 import { Buffer } from "node:buffer";
-import { parseTvTimeExport } from "./parser.ts";
+import { MAX_CSV_BYTES, MAX_ZIP_ENTRIES, parseTvTimeExport } from "./parser.ts";
 
 function makeZip(files: Record<string, string>): Buffer {
   const encoded: Record<string, Uint8Array> = {};
@@ -185,4 +185,74 @@ Deno.test("parseTvTimeExport: throws when the archive has no CSV files at all", 
 Deno.test("parseTvTimeExport: throws on a buffer that isn't a valid zip", async () => {
   const notAZip = Buffer.from(new Uint8Array([1, 2, 3, 4]));
   await assertRejects(() => parseTvTimeExport(notAZip), Error, "not a readable zip archive");
+});
+
+// ---------------------------------------------------------------------------
+// Zip limits (audit 2026-11-30 H2): checked from the archive directory before
+// anything is inflated.
+// ---------------------------------------------------------------------------
+
+/** Rewrite the declared uncompressed size of every entry (or only `onlyName`) in both
+ *  the local header and the central directory. */
+function declareSize(zip: Buffer, size: number, onlyName?: string): Buffer {
+  const out = Buffer.from(zip);
+  for (let i = 0; i < out.length - 4; i++) {
+    const sig = out.readUInt32LE(i);
+    if (sig === 0x04034b50) {
+      const name = out.toString("utf8", i + 30, i + 30 + out.readUInt16LE(i + 26));
+      if (!onlyName || name === onlyName) out.writeUInt32LE(size, i + 22);
+    }
+    if (sig === 0x02014b50) {
+      const name = out.toString("utf8", i + 46, i + 46 + out.readUInt16LE(i + 28));
+      if (!onlyName || name === onlyName) out.writeUInt32LE(size, i + 24);
+    }
+  }
+  return out;
+}
+
+const HEADER = "tv_show_id,tv_show_name,episode_id,episode_season_number,episode_number,watched_at\n";
+const ROW = "12345,Severance,999,1,3,2024-03-15 10:30:00\n";
+
+Deno.test("zip limits: CSVs declaring more than MAX_CSV_BYTES are refused before inflating", async () => {
+  const zip = declareSize(makeZip({ "seen_episode.csv": HEADER + ROW }), MAX_CSV_BYTES + 1);
+  await assertRejects(() => parseTvTimeExport(zip), Error, "more than the 100 MB");
+});
+
+Deno.test("zip limits: a real 101 MB CSV (compresses to ~100 KB) is refused", async () => {
+  const big = HEADER + ROW.repeat(Math.ceil((101 * 1024 * 1024) / ROW.length));
+  await assertRejects(() => parseTvTimeExport(makeZip({ "seen_episode.csv": big })), Error, "more than the 100 MB");
+});
+
+Deno.test("zip limits: too many entries are refused", async () => {
+  const files: Record<string, string> = { "seen_episode.csv": HEADER + ROW };
+  for (let i = 0; i < MAX_ZIP_ENTRIES; i++) files[`junk/${i}.txt`] = "x";
+  await assertRejects(() => parseTvTimeExport(makeZip(files)), Error, "files; a TV Time export");
+});
+
+Deno.test("zip limits: a non-CSV entry claiming 2 GB is skipped, never inflated", async () => {
+  const zip = declareSize(
+    makeZip({ "seen_episode.csv": HEADER + ROW, "photo.jpg": "x".repeat(1000) }),
+    2 ** 31,
+    "photo.jpg",
+  );
+  const result = await parseTvTimeExport(zip); // inflating it would allocate 2 GB
+  assertEquals(result.filesScanned, ["seen_episode.csv"]);
+  assertEquals(result.watches.length, 1);
+});
+
+Deno.test("zip limits: an entry claiming fewer bytes than it holds is truncated, not inflated in full", async () => {
+  const csv = HEADER + ROW.repeat(10_000);
+  const zip = declareSize(makeZip({ "seen_episode.csv": csv }), HEADER.length + ROW.length);
+  const result = await parseTvTimeExport(zip);
+  assertEquals(result.watches.length, 1);
+});
+
+Deno.test("zip limits: CSVs are parsed one by one and all of them are read", async () => {
+  const result = await parseTvTimeExport(makeZip({
+    "a/seen_episode.csv": HEADER + ROW,
+    "b/seen_episode.csv": HEADER + "777,Other,1,2,5,2024-04-01 10:00:00\n",
+    "followed_tv_show.csv": "tv_show_id,tv_show_name\n555,Followed Show\n",
+  }));
+  assertEquals(result.filesScanned.length, 3);
+  assertEquals(result.watches.length, 2);
 });
