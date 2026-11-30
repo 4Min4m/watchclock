@@ -49,8 +49,11 @@ Start every session by reading this file, then the newest `docs/handoff-*.md`.
    Use >1000 rows wherever paging or PostgREST's 1000-row cap could matter.
 4. **New SQL** goes in `supabase/sql/<YYYY-MM-DD>_<name>.sql`: idempotent and re-runnable
    (`create or replace`, `if not exists`, guarded DO blocks), with explicit grants.
-   Default privileges grant every new function to `anon`, so always
-   `revoke execute ... from public, anon;` explicitly, then grant only what is needed.
+   Since 2026-11-30 new functions are executable only by their owner and `service_role`, and
+   new tables are not visible to `anon` (`2026-11-30_default_privileges.sql`). So every file
+   must `grant` what the app needs (e.g. `grant execute ... to authenticated`), and still
+   `revoke ... from public, anon` explicitly in case defaults change. After enabling an
+   extension, grant execute on its functions explicitly.
    SECURITY DEFINER functions: fixed `set search_path`, check `auth.uid()` where relevant.
 5. **Frontend handover:** `npm run build` (regenerates `src/routeTree.gen.ts`) →
    `npx tsc --noEmit` → `npm run build` again. Vercel strips types without checking them, so

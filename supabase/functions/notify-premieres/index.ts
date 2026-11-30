@@ -13,8 +13,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
  *
  * AUTH: same shared-secret pattern as enrich-shows — deploy with
  * `--no-verify-jwt` and gate via NOTIFY_PREMIERES_SECRET, passed by pg_cron
- * in the `x-notify-secret` header. Open (no check) if the secret env var
- * isn't set — fine for a manual smoke test, set it before scheduling.
+ * in the `x-notify-secret` header. Refuses every call if the secret env var
+ * isn't set.
  */
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
@@ -92,13 +92,24 @@ async function sendEmail(to: string, rows: UpcomingRow[]): Promise<boolean> {
   return true;
 }
 
+/** Constant-time string comparison, so response timing doesn't leak the secret. */
+function secretMatches(provided: string | null, expected: string): boolean {
+  const a = new TextEncoder().encode(provided ?? "");
+  const b = new TextEncoder().encode(expected);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
+  // Fails closed (2026-11-30): without NOTIFY_PREMIERES_SECRET nobody can call this —
+  // it used to be open, letting anyone trigger premiere emails.
   const requiredSecret = Deno.env.get("NOTIFY_PREMIERES_SECRET");
-  if (requiredSecret) {
-    const provided = req.headers.get("x-notify-secret");
-    if (provided !== requiredSecret) {
-      return json({ error: "Forbidden: bad or missing x-notify-secret" }, 403);
-    }
+  if (!requiredSecret) {
+    return json({ error: "NOTIFY_PREMIERES_SECRET is not set; refusing all calls" }, 503);
+  }
+  if (!secretMatches(req.headers.get("x-notify-secret"), requiredSecret)) {
+    return json({ error: "Forbidden: bad or missing x-notify-secret" }, 403);
   }
 
   if (!RESEND_API_KEY) {
