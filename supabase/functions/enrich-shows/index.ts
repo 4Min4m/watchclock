@@ -188,6 +188,15 @@ function imdbOrNull(id: string | null | undefined): string | null {
   return v === "" ? null : v;
 }
 
+/** Constant-time string comparison, so response timing doesn't leak the secret. */
+function secretMatches(provided: string | null, expected: string): boolean {
+  const a = new TextEncoder().encode(provided ?? "");
+  const b = new TextEncoder().encode(expected);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body, null, 2), {
     status,
@@ -819,15 +828,15 @@ Deno.serve(async (req) => {
   // SUPABASE_SERVICE_ROLE_KEY does NOT work because the gateway rewrites
   // tokens — that was the previous 401 bug. Here we accept a shared secret
   // in a dedicated header, which pg_cron passes explicitly.
+  // Fails closed (2026-11-30): without ENRICH_SHOWS_SECRET nobody can call this —
+  // it used to be open, letting anyone spend the TMDB/OMDb/TVmaze budget.
   const requiredSecret = Deno.env.get("ENRICH_SHOWS_SECRET");
-  if (requiredSecret) {
-    const provided = req.headers.get("x-enrich-secret");
-    if (provided !== requiredSecret) {
-      return json({ error: "Forbidden: bad or missing x-enrich-secret" }, 403);
-    }
+  if (!requiredSecret) {
+    return json({ error: "ENRICH_SHOWS_SECRET is not set; refusing all calls" }, 503);
   }
-  // If ENRICH_SHOWS_SECRET is unset the function is open — fine for the
-  // brief manual smoke test, but set it before scheduling the cron.
+  if (!secretMatches(req.headers.get("x-enrich-secret"), requiredSecret)) {
+    return json({ error: "Forbidden: bad or missing x-enrich-secret" }, 403);
+  }
 
   const url = new URL(req.url);
   let requested = Number(url.searchParams.get("batchSize"));
