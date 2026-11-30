@@ -68,6 +68,19 @@ Start every session by reading this file, then the newest `docs/handoff-*.md`.
 9. **Honesty:** push back with reasons; ask before assuming anything ambiguous; say plainly
    what was verified (and how) and what wasn't.
 
+## Tests (CI runs all of them on every push: `.github/workflows/ci.yml`)
+- **SQL regression:** `scripts/test-db.sh [dump.sql] [filter]` (or `npm run test:db`). Builds a
+  template from the shim + a schema dump + every `supabase/sql/2*.sql` + `supabase/tests/_lib/`
+  (helpers, shared fixtures), then runs each `supabase/tests/NN_*.sql|.sh` in a fresh copy.
+  Tests assert with `test.ok / test.eq / test.fails / test.no_drift` and fail on the first
+  `FAIL:`. CI makes the dump with `supabase db dump` (secret `SUPABASE_DB_URL`), temp dir only.
+  **Every DB change ships with a test here**; prove it fails without the change.
+- **Edge functions:** `deno check index.ts` per function; `deno test --allow-read lib/` in
+  `import-tvtime`.
+- **Frontend:** build → `npx tsc --noEmit` → build → `npm test` (node's test runner).
+- `supabase/tests/05_security.sql` holds allowlists (anon-callable SECURITY DEFINER functions,
+  service-only functions). Changing them is a reviewed decision, not a test fix.
+
 ## Deploy order (tell the user exactly what to run, in this order)
 1. **SQL** — each `supabase/sql/<date>_*.sql` file, whole, in the Supabase SQL editor.
 2. **Edge functions** — `supabase functions deploy <name>`.

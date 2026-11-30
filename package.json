@@ -9,7 +9,9 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test": "node --experimental-strip-types --no-warnings --test src/lib/paging.test.ts",
+    "test:db": "scripts/test-db.sh"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

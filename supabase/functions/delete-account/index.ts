@@ -1,5 +1,3 @@
-/// <reference types="https://esm.sh/@supabase/functions-js/src/edge-runtime.d.ts" />
-
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const SYSTEM_ACCOUNT_ID = "00000000-0000-0000-0000-000000000001";
