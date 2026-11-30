@@ -74,7 +74,14 @@ Deno.serve(async (req) => {
     // Rate limit: 30 searches/minute/user. Generous for real typing (the
     // frontend already debounces), but stops a script hammering this
     // endpoint directly and burning through TMDB's own quota.
-    const { data: allowed, error: rlError } = await sb.rpc("check_rate_limit", {
+    // check_rate_limit is service_role-only (2026-11-30): signed-in users could otherwise
+    // pass any user id, or reset everyone's limits. The user id comes from the verified JWT.
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { autoRefreshToken: false, persistSession: false } },
+    );
+    const { data: allowed, error: rlError } = await admin.rpc("check_rate_limit", {
       p_user_id: user.id,
       p_bucket: "search-tmdb",
       p_max: 30,
