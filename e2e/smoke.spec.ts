@@ -1,0 +1,89 @@
+// Main user flows against a real (local) Supabase: sign up, Browse, show page, mark watched,
+// library status, TV Time import. One user, run in order.
+import { test, expect, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { zipSync, strToU8 } from "fflate";
+
+const DB_URL = process.env.DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const sql = (q: string) =>
+  execFileSync("psql", [DB_URL, "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
+
+const email = `smoke+${Date.now()}@example.com`;
+const password = "Smoke-test-password-1";
+const me = `(select id from auth.users where email = '${email}')`;
+
+test.describe.configure({ mode: "serial" });
+let page: Page;
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+});
+test.afterAll(async () => {
+  await page.close();
+});
+
+test("sign up, confirm email, sign in", async () => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Create account" }).first().click(); // mode tab
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page.getByText("Check your email to confirm your account")).toBeVisible();
+
+  // Production requires a confirmed email; the local stack does too. Confirm it directly.
+  expect(sql(`update auth.users set email_confirmed_at = now() where email = '${email}' returning 1`)).toContain("1");
+  expect(sql(`select count(*) from public.profiles where id = ${me}`)).toBe("1"); // sign-up trigger ran
+
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test("Browse finds a catalog title and opens its page", async () => {
+  await page.goto("/shows");
+  await page.getByPlaceholder("Filter these shows…").fill("Smoke Test");
+  await page.getByText("Smoke Test Show").first().click();
+  await expect(page).toHaveURL(/\/shows\/.+/);
+  await expect(page.getByRole("heading", { name: "Smoke Test Show" })).toBeVisible();
+});
+
+test("add to library and mark a season watched", async () => {
+  await page.getByRole("button", { name: "Mark as watching" }).click();
+  await expect(page.getByRole("button", { name: /^Watching/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark 3 watched" }).click();
+  await expect(page.getByText("3 / 3 watched")).toBeVisible();
+
+  // Stats triggers in the real stack: 3 episodes x 30 min.
+  await expect
+    .poll(() => sql(`select stat_episodes || '/' || stat_minutes from public.profiles where id = ${me}`))
+    .toBe("3/90");
+});
+
+test("library status change shows in the library", async () => {
+  await page.getByRole("button", { name: /^Watching/ }).click();
+  await page.getByRole("menuitem", { name: "On hold" }).click();
+  await expect(page.getByRole("button", { name: /^On hold/ })).toBeVisible();
+  expect(sql(`select status from public.watchlist_items where user_id = ${me}`)).toBe("on_hold");
+
+  await page.goto("/watchlist");
+  await expect(page.getByText("Smoke Test Show").first()).toBeVisible();
+});
+
+test("TV Time import runs to completion", async () => {
+  const csv =
+    "tv_show_id,tv_show_name,episode_id,episode_season_number,episode_number,watched_at\n" +
+    "999002,Imported Smoke Show,1,1,1,2024-01-01 20:00:00\n" +
+    "999002,Imported Smoke Show,2,1,2,2024-01-08 20:00:00\n" +
+    "999002,Imported Smoke Show,3,1,3,2024-01-15 20:00:00\n";
+  const zip = Buffer.from(zipSync({ "seen_episode.csv": strToU8(csv) }));
+
+  await page.goto("/import");
+  await page.locator('input[type="file"]').setInputFiles({ name: "tvtime-export.zip", mimeType: "application/zip", buffer: zip });
+  await page.getByRole("button", { name: "Start import" }).click();
+  await expect(page.getByRole("button", { name: "Import another" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("3 watch events")).toBeVisible();
+
+  expect(sql(`select status from public.import_jobs where user_id = ${me} order by created_at desc limit 1`)).toBe("completed");
+  expect(sql(`select count(*) from public.user_watch_history where user_id = ${me} and source = 'tvtime_import'`)).toBe("3");
+});

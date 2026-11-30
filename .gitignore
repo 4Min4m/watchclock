@@ -92,3 +92,5 @@ supabase/.temp/
 # bodies). Download from the "Schema dump" action and place them here.
 supabase/schema/baseline_*.sql
 supabase/schema/schema*.sql
+playwright-report/
+test-results/
