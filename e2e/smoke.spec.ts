@@ -66,7 +66,8 @@ test("library status change shows in the library", async () => {
   await expect(page.getByRole("button", { name: /^On hold/ })).toBeVisible();
   expect(sql(`select status from public.watchlist_items where user_id = ${me}`)).toBe("on_hold");
 
-  await page.goto("/watchlist");
+  // The library opens on the "Watching" filter (by design); an on-hold show is under "All".
+  await page.goto("/watchlist?filter=all");
   await expect(page.getByText("Smoke Test Show").first()).toBeVisible();
 });
 
