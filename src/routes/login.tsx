@@ -10,6 +10,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeft, Clapperboard, Loader2 } from "lucide-react";
 import { z } from "zod";
+import { isSafeRedirect } from "@/lib/safe-redirect";
 import { useAuth } from "@/lib/auth";
 import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import { toast } from "sonner";
  *   1. validateSearch: parses the `?redirect=/watchlist` breadcrumb our
  *      _app.tsx guard adds, so successful login lands the user back where
  *      they were trying to go instead of always dumping them on /dashboard.
- *      Uses zod + startsWith("/") to refuse off-site URLs (open-redirect
+ *      Uses zod + isSafeRedirect to refuse off-site URLs (incl. "//host") (open-redirect
  *      protection — a login page that accepts arbitrary `redirect=` values
  *      is a phishing amplifier).
  *   2. beforeLoad: mirrors the pre-mount guard used by _app.tsx; keeps
@@ -39,7 +40,7 @@ import { toast } from "sonner";
  *      email flow via Supabase's resetPasswordForEmail.
  */
 const loginSearchSchema = z.object({
-  redirect: z.string().startsWith("/").optional(),
+  redirect: z.string().refine(isSafeRedirect).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/login")({

@@ -92,6 +92,17 @@ select test.eq((select count(*) from information_schema.role_table_grants where 
 select test.eq((select count(*) from information_schema.role_table_grants where table_schema = 'public'
                   and grantee = 'authenticated' and privilege_type = 'TRUNCATE'), 0::bigint, 'authenticated TRUNCATE');
 
+\echo '== every function in public pins its search_path (advisor: function_search_path_mutable; audit L2)'
+select test.eq((select string_agg(p.oid::regprocedure::text, ', ' order by 1)
+                  from pg_proc p
+                 where p.pronamespace = 'public'::regnamespace
+                   and p.prokind in ('f', 'p')
+                   and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')
+                   -- functions owned by extensions (pg_trgm, citext) are the extension's business
+                   and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass
+                                     and d.objid = p.oid and d.deptype = 'e')),
+               null, 'functions without a pinned search_path');
+
 \echo '== default privileges: a new function or table is not exposed until granted'
 create function public.zz_new_fn() returns int language sql as 'select 1';
 create table public.zz_new_tbl (id int);
