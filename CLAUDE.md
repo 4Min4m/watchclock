@@ -60,7 +60,12 @@ Start every session by reading this file, then the newest `docs/handoff-*.md`.
    `tsc` is the only type gate.
 6. **npm only** (Vercel runs `npm ci`). Keep `package.json` and `package-lock.json` in sync;
    verify with a clean `npm ci && npm run build`. `.npmrc` has a 24h release-age guard that
-   needs npm ≥ 11.21 (npm 10 ignores it silently).
+   needs npm ≥ 11.21 (npm 10 ignores it silently), so change dependencies with
+   `npx npm@11.21.2 install ...` — then run `npm install --package-lock-only` and `npm ci` with the
+   default **npm 10** too: Vercel's Node 22 ships npm 10, and its `npm ci` can reject a lockfile
+   npm 11 wrote ("Missing: ... from lock file"). Dependabot (`.github/dependabot.yml`) proposes
+   npm and GitHub Actions updates; edge-function deps in `supabase/functions/*/deno.json` are not
+   covered — check them by hand.
 7. **Edge functions:** `deno check index.ts` in the function's directory. If deno.land is
    blocked, `npm i deno` in a scratch dir and use `node_modules/.bin/deno`.
 8. **Branches only.** Never push to `main` — it deploys straight to production.

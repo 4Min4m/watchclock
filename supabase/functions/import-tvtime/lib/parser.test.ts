@@ -256,3 +256,12 @@ Deno.test("zip limits: CSVs are parsed one by one and all of them are read", asy
   assertEquals(result.filesScanned.length, 3);
   assertEquals(result.watches.length, 2);
 });
+
+Deno.test("hostile CSV headers (__proto__, constructor) parse without polluting prototypes", async () => {
+  // Guard only: csv-parse 5 passed this too; the csv-parse advisory fixed in 7.0.2 is a
+  // different path. Kept so a future parser change can't regress on hostile headers.
+  const csv = "__proto__,constructor," + HEADER + "x,y," + ROW;
+  const result = await parseTvTimeExport(makeZip({ "seen_episode.csv": csv }));
+  assertEquals(result.watches.length, 1);
+  assertEquals(Object.prototype.hasOwnProperty.call(Object.prototype, "x"), false);
+});

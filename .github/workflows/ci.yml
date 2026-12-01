@@ -134,12 +134,7 @@ jobs:
         with:
           version: latest
 
-      - run: npm ci
-
-      - name: Start local Supabase
-        run: supabase start
-
-      - name: Dump production's public schema (structure only, runner temp dir)
+      - name: Dump production's public schema (before npm ci, so no package code runs while the secret is set)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -148,6 +143,11 @@ jobs:
             exit 1
           fi
           supabase db dump --db-url "$SUPABASE_DB_URL" --schema public -f "$RUNNER_TEMP/schema.sql"
+
+      - run: npm ci
+
+      - name: Start local Supabase
+        run: supabase start
 
       - name: Prepare local database
         run: e2e/setup-db.sh "$RUNNER_TEMP/schema.sql" && rm -f "$RUNNER_TEMP/schema.sql"
