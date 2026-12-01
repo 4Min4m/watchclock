@@ -120,7 +120,9 @@ function SettingsPage() {
           </Button>
         </section>
         <ChangePassword isOAuthOnly={isOAuthOnly} />
-        <NotificationSettings />
+        {/* Premiere emails: hidden until email sending exists (notify-premieres needs a cron job,
+            NOTIFY_PREMIERES_SECRET and Resend with a verified domain — parked with audit H5).
+            Re-enable by restoring <NotificationSettings />. */}
         <AnalyticsSetting />
         <DownloadMyData />
         <DangerZone />

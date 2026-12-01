@@ -112,3 +112,14 @@ test("Settings: download my data", async () => {
   expect(doc.watch_history.length).toBe(6);
   expect(doc.movie_watches.map((m: { movie: string }) => m.movie)).toEqual(["Smoke Test Movie (2019)"]);
 });
+
+test("security headers on pages (audit M3)", async ({ request }) => {
+  const res = await request.get("/terms");
+  const h = res.headers();
+  expect(h["x-frame-options"]).toBe("DENY");
+  expect(h["x-content-type-options"]).toBe("nosniff");
+  expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(h["strict-transport-security"]).toContain("max-age=");
+  const csp = h["content-security-policy"] ?? h["content-security-policy-report-only"];
+  expect(csp).toContain("frame-ancestors 'none'");
+});
