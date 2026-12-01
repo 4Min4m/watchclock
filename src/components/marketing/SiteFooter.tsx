@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Logo } from "@/components/brand/Logo";
+import { TmdbAttribution } from "@/components/brand/TmdbAttribution";
 
 export function SiteFooter() {
   return (
@@ -18,6 +19,9 @@ export function SiteFooter() {
           <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
           <Link to="/terms" className="hover:text-foreground">Terms</Link>
         </div>
+      </div>
+      <div className="mx-auto w-full max-w-7xl px-4 pb-8 md:px-8">
+        <TmdbAttribution />
       </div>
     </footer>
   );

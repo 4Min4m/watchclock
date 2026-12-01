@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { seo } from "@/lib/seo";
 import { analyticsAvailable, denyAnalytics, grantAnalytics } from "@/lib/analytics";
 import { getConsent } from "@/lib/consent";
+import { TmdbAttribution } from "@/components/brand/TmdbAttribution";
 
 export const Route = createFileRoute("/_app/settings")({
   ssr: false,
@@ -127,6 +128,10 @@ function SettingsPage() {
         <BlockedUsers />
         <DownloadMyData />
         <DangerZone />
+        <section className="rounded-2xl border border-border bg-card p-6">
+          <h2 className="mb-3 text-base font-semibold">Data sources</h2>
+          <TmdbAttribution />
+        </section>
       </motion.div>
     </div>
   );

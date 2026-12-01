@@ -7,6 +7,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { resolveAvatar } from "@/lib/avatars";
+import { TmdbAttributionCompact } from "@/components/brand/TmdbAttribution";
 import { Logo } from "@/components/brand/Logo";
 import { useOpenSearch } from "@/components/layout/search-context";
 import { useOwnProfile } from "@/components/profile/hooks";
@@ -93,7 +94,8 @@ function DesktopRail({ pathname }: { pathname: string }) {
         ))}
       </nav>
 
-      <div className="mt-auto">
+      <div className="mt-auto space-y-3">
+        <TmdbAttributionCompact />
         <UserCard />
       </div>
     </aside>

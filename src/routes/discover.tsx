@@ -137,10 +137,6 @@ function DiscoverPage() {
           </div>
         )}
 
-        <p className="mt-6 text-center text-[11px] text-muted-foreground">
-          This product uses the TMDB API but is not endorsed or certified by TMDB.
-        </p>
-
         <div className="mt-16 text-center">
           <Button asChild size="lg" className="h-13 rounded-full px-8 font-semibold">
             <Link to="/login">
