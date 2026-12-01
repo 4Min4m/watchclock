@@ -1,11 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { z } from "zod";
+import { isSafeRedirect } from "@/lib/safe-redirect";
 import { supabase } from "@/lib/supabase";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/auth/callback")({
-  validateSearch: z.object({ next: z.string().startsWith("/").optional() }),
+  validateSearch: z.object({ next: z.string().refine(isSafeRedirect).optional().catch(undefined) }),
   component: AuthCallback,
 });
 
