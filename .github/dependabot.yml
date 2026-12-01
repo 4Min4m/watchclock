@@ -1,4 +1,11 @@
-# Dependency update PRs. CI runs on each one; review and squash-merge like any branch.
+# Dependency update PRs.
+# npm: version-update PRs are OFF (open-pull-requests-limit: 0), for two reasons seen 2026-12-01:
+#  1. Dependabot writes package-lock.json with a newer npm than Vercel's npm 10, whose `npm ci`
+#     then rejects it ("Missing: lru-cache@... from lock file") — every npm PR failed CI and Vercel.
+#  2. Majors need code changes (eslint 10 vs eslint-plugin-react-hooks 5, TypeScript 7, ...).
+# npm updates are done on a branch instead (CLAUDE.md rule 6). Security alerts still arrive.
+# GitHub Actions PRs stay on: they don't touch the lockfile. Their db/e2e jobs fail because
+# Dependabot runs get no repository secrets (SUPABASE_DB_URL) — expected; check frontend/functions.
 # cooldown: a version must be this many days old before Dependabot proposes it (same idea as the
 # 24h min-release-age guard in .npmrc). Security updates are not delayed by cooldown.
 # Edge functions (supabase/functions/*/deno.json) are not covered by Dependabot: check them by hand.
@@ -11,7 +18,7 @@ updates:
       day: monday
     cooldown:
       default-days: 3
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       minor-and-patch:
         update-types: [minor, patch]

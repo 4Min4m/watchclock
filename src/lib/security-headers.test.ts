@@ -23,7 +23,7 @@ test("CSP: report-only by default, enforced on request; frame-ancestors none; re
 test("CSP allows what the app loads", () => {
   const csp = buildCsp(null);
   for (const needle of ["https://*.supabase.co", "wss://*.supabase.co", "https://fonts.googleapis.com",
-                        "https://fonts.gstatic.com", "img-src 'self' data: blob: https:", "https://us.i.posthog.com"]) {
+                        "https://fonts.gstatic.com", "img-src 'self' data: blob: https:", "worker-src 'self' blob:", "https://us.i.posthog.com"]) {
     assert.ok(csp.includes(needle), needle);
   }
 });

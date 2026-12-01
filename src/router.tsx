@@ -1,3 +1,4 @@
+import "@/lib/zod-config"; // must stay first: see the file
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
