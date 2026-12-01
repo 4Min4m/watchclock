@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,6 +119,7 @@ function SettingsPage() {
         </section>
         <ChangePassword isOAuthOnly={isOAuthOnly} />
         <NotificationSettings />
+        <DownloadMyData />
         <DangerZone />
       </motion.div>
     </div>
@@ -289,6 +290,52 @@ function NotificationSettings() {
           onCheckedChange={toggle}
         />
       </div>
+    </section>
+  );
+}
+
+/**
+ * GDPR access / portability: everything WatchClock holds about you as one JSON file, built in the
+ * browser from export_my_data() (supabase/sql/2026-12-01_export_my_data.sql) plus the email of
+ * the signed-in session. Nothing is stored server-side.
+ */
+function DownloadMyData() {
+  const { user } = useAuth();
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc("export_my_data");
+      if (error) throw error;
+      const doc = { ...(data as Record<string, unknown>), email: user?.email ?? null };
+      const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `watchclock-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error((e as Error).message || "Export failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-2 text-base font-semibold">Your data</h2>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Download everything WatchClock holds about you — profile, watch history, library, ratings,
+        comments and follows — as a JSON file.
+      </p>
+      <Button variant="outline" onClick={download} disabled={busy}>
+        {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+        Download my data
+      </Button>
     </section>
   );
 }

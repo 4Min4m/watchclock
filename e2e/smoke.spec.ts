@@ -95,3 +95,20 @@ test("TV Time import runs to completion", async () => {
               where w.user_id = ${me}`)).toBe("movie|Smoke Test Movie (2019)");
   expect(sql(`select stat_movies from public.profiles where id = ${me}`)).toBe("1");
 });
+
+test("Settings: download my data", async () => {
+  await page.goto("/settings");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download my data" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^watchclock-export-\d{4}-\d{2}-\d{2}\.json$/);
+  const chunks: Buffer[] = [];
+  for await (const c of await download.createReadStream()) chunks.push(c as Buffer);
+  const doc = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  expect(doc.format).toBe("watchclock-export-v1");
+  expect(doc.email).toBe(email);
+  // 3 episodes marked watched on the show page + 3 imported; 1 imported movie.
+  expect(doc.watch_history.length).toBe(6);
+  expect(doc.movie_watches.map((m: { movie: string }) => m.movie)).toEqual(["Smoke Test Movie (2019)"]);
+});
