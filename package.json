@@ -61,7 +61,7 @@
     "lucide-react": "^0.575.0",
     "posthog-js": "^1.161.6",
     "react": "^19.2.0",
-    "react-day-picker": "^9.14.0",
+    "react-day-picker": "^10.0.2",
     "react-dom": "^19.2.0",
     "react-dropzone": "^15.0.0",
     "react-hook-form": "^7.71.2",
