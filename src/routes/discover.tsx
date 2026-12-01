@@ -7,7 +7,7 @@ import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/discover")({
-  ssr: false,
+  // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
   head: () => ({
     meta: [
       { title: "Discover — Watch'Clock" },

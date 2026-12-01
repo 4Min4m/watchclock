@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,8 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
+import { analyticsAvailable, denyAnalytics, grantAnalytics } from "@/lib/analytics";
+import { getConsent } from "@/lib/consent";
 
 export const Route = createFileRoute("/_app/settings")({
   ssr: false,
@@ -118,7 +120,12 @@ function SettingsPage() {
           </Button>
         </section>
         <ChangePassword isOAuthOnly={isOAuthOnly} />
-        <NotificationSettings />
+        {/* Premiere emails: hidden until email sending exists (notify-premieres needs a cron job,
+            NOTIFY_PREMIERES_SECRET and Resend with a verified domain — parked with audit H5).
+            Re-enable by restoring <NotificationSettings />. */}
+        <AnalyticsSetting />
+        <BlockedUsers />
+        <DownloadMyData />
         <DangerZone />
       </motion.div>
     </div>
@@ -289,6 +296,124 @@ function NotificationSettings() {
           onCheckedChange={toggle}
         />
       </div>
+    </section>
+  );
+}
+
+/** People you've blocked (audit M6), with unblock. */
+function BlockedUsers() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<Array<{ id: string; username: string | null }> | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from("user_blocks")
+      .select("blocked_id, profiles!user_blocks_blocked_id_fkey(username)")
+      .eq("blocker_id", user.id)
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (error) { toast.error(error.message); return; }
+        setRows((data ?? []).map((r) => ({
+          id: r.blocked_id as string,
+          username: (r.profiles as unknown as { username: string | null } | null)?.username ?? null,
+        })));
+      });
+  }, [user]);
+
+  async function unblock(id: string) {
+    const { error } = await supabase.from("user_blocks").delete().eq("blocker_id", user!.id).eq("blocked_id", id);
+    if (error) { toast.error(error.message); return; }
+    setRows((r) => (r ?? []).filter((x) => x.id !== id));
+    toast.success("Unblocked");
+  }
+
+  if (!rows || rows.length === 0) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-4 text-base font-semibold">Blocked users</h2>
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={r.id} className="flex items-center justify-between text-sm">
+            <span>@{r.username ?? "unknown"}</span>
+            <Button variant="outline" size="sm" onClick={() => unblock(r.id)}>Unblock</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Opt-in analytics (audit H7): the same choice as the consent banner, changeable anytime. */
+function AnalyticsSetting() {
+  const [on, setOn] = useState(() => getConsent() === "granted");
+  if (!analyticsAvailable()) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-4 text-base font-semibold">Privacy</h2>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Label htmlFor="analytics-consent">Anonymous usage analytics</Label>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Helps us see which features are used. Off unless you turn it on.
+          </p>
+        </div>
+        <Switch
+          id="analytics-consent"
+          checked={on}
+          onCheckedChange={(v) => {
+            if (v) grantAnalytics();
+            else denyAnalytics();
+            setOn(v);
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * GDPR access / portability: everything WatchClock holds about you as one JSON file, built in the
+ * browser from export_my_data() (supabase/sql/2026-12-01_export_my_data.sql) plus the email of
+ * the signed-in session. Nothing is stored server-side.
+ */
+function DownloadMyData() {
+  const { user } = useAuth();
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc("export_my_data");
+      if (error) throw error;
+      const doc = { ...(data as Record<string, unknown>), email: user?.email ?? null };
+      const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `watchclock-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error((e as Error).message || "Export failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-2 text-base font-semibold">Your data</h2>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Download everything WatchClock holds about you — profile, watch history, library, ratings,
+        comments and follows — as a JSON file.
+      </p>
+      <Button variant="outline" onClick={download} disabled={busy}>
+        {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+        Download my data
+      </Button>
     </section>
   );
 }

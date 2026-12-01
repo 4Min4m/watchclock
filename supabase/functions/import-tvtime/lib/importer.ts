@@ -4,6 +4,7 @@ import type {
   ImportSummary,
   NormalizedFollowRecord,
   NormalizedRatingRecord,
+  NormalizedMovieWatchRecord,
   NormalizedWatchRecord,
   ParsedExport,
   RowError,
@@ -438,6 +439,58 @@ async function importMovieWatches(
 // ---------------------------------------------------------------------------
 // Phase 4 — watchlist
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Phase 3c — TV Time movie rows (audit H4). Resolved by TV Time id, else by name (+year) among
+// movies, else created as a movie (resolve_import_movies), so the watch is saved on the first
+// import. Never matched through shows.tvdb_id (TVDB's series numbering).
+// ---------------------------------------------------------------------------
+const MOVIE_RESOLVE_BATCH = 200;
+
+export async function importTvtimeMovies(
+  admin: SupabaseClient,
+  userId: string,
+  movies: NormalizedMovieWatchRecord[],
+  onProgress: (count: number) => Promise<void>,
+): Promise<{ imported: number; titlesCreated: number }> {
+  const keyOf = (m: NormalizedMovieWatchRecord) =>
+    m.tvtimeMovieId ? `id:${m.tvtimeMovieId}` : `name:${normalizeName(m.movieName)}`;
+  const items = new Map<string, { key: string; name: string; tvtime_id: string | null }>();
+  for (const m of movies) {
+    const key = keyOf(m);
+    if (!items.has(key)) items.set(key, { key, name: m.movieName, tvtime_id: m.tvtimeMovieId });
+  }
+
+  const showIdByKey = new Map<string, number>();
+  let titlesCreated = 0;
+  for (const batch of chunk([...items.values()], MOVIE_RESOLVE_BATCH)) {
+    const { data, error } = await admin.rpc('resolve_import_movies', { p_items: batch });
+    if (error) throw new ImportError('movies (resolve)', error);
+    for (const row of (data ?? []) as Array<{ key: string; show_id: number; created: boolean }>) {
+      showIdByKey.set(row.key, Number(row.show_id));
+      if (row.created) titlesCreated += 1;
+    }
+  }
+
+  const rows = new Map<string, { user_id: string; show_id: number; watched_at: string; source: string }>();
+  for (const m of movies) {
+    const showId = showIdByKey.get(keyOf(m));
+    if (showId === undefined) continue;
+    rows.set(`${showId}:${m.watchedAt}`, { user_id: userId, show_id: showId, watched_at: m.watchedAt, source: IMPORT_SOURCE });
+  }
+
+  let imported = 0;
+  for (const batch of chunk([...rows.values()], BATCH_SIZE)) {
+    const { error } = await admin.from('user_movie_watches').upsert(batch, {
+      onConflict: 'user_id,show_id,watched_at',
+      ignoreDuplicates: true,
+    });
+    if (error) throw new ImportError('movie watches (TV Time movies)', error);
+    imported += batch.length;
+    await onProgress(imported);
+  }
+  return { imported, titlesCreated };
+}
+
 async function importWatchlist(
   admin: SupabaseClient,
   userId: string,
@@ -571,9 +624,15 @@ export async function runTvTimeImport(opts: {
       (count) => updateJob(admin, jobId, { watches_imported: watchesImported + count }),
     );
     console.log(`[import:${jobId}] movie watches imported: ${movieWatchesImported}`);
+
+    const tvtimeMovies = await importTvtimeMovies(
+      admin, userId, parsed.movieWatches,
+      (count) => updateJob(admin, jobId, { watches_imported: watchesImported + movieWatchesImported + count }),
+    );
+    console.log(`[import:${jobId}] TV Time movies: ${tvtimeMovies.imported} watches, ${tvtimeMovies.titlesCreated} new titles`);
     await updateJob(admin, jobId, {
       phase: 'watchlist',
-      watches_imported: watchesImported + movieWatchesImported,
+      watches_imported: watchesImported + movieWatchesImported + tvtimeMovies.imported,
     });
 
     const watchlistImported = await importWatchlist(admin, userId, parsed.follows, showIdByKey);
@@ -592,7 +651,7 @@ export async function runTvTimeImport(opts: {
       rowsParsed: parsed.rowsParsed,
       showsImported,
       episodesImported,
-      watchesImported: watchesImported + movieWatchesImported,
+      watchesImported: watchesImported + movieWatchesImported + tvtimeMovies.imported,
       watchlistImported,
       ratingsImported,
       rowsFailed: allErrors.length,

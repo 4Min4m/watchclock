@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
 import { Button } from "@/components/ui/button";
 import { resolveAvatar } from "@/lib/avatars";
+import { ReportButton } from "@/components/moderation/ReportButton";
 import { showSlug } from "@/lib/types";
 import type { ActivityItem } from "@/lib/types";
 import { toast } from "sonner";
@@ -282,8 +283,8 @@ function ActivityComments({ activityId }: { activityId: number }) {
       });
       if (error) throw error;
       return (data ?? []) as Array<{
-        id: number; author_name: string; author_username: string;
-        avatar_url: string | null; content: string; created_at: string;
+        id: number; user_id: string; author_name: string; author_username: string;
+        avatar_url: string | null; content: string; created_at: string; deleted_at: string | null;
       }>;
     },
   });
@@ -331,6 +332,11 @@ function ActivityComments({ activityId }: { activityId: number }) {
                 <span className="text-[10px] text-muted-foreground">
                   {formatDistanceToNow(parseISO(c.created_at), { addSuffix: true })}
                 </span>
+                {user && user.id !== c.user_id && !c.deleted_at && (
+                  <span className="ml-auto">
+                    <ReportButton targetType="activity_comment" targetId={c.id} />
+                  </span>
+                )}
               </div>
               <p className="whitespace-pre-wrap break-words text-xs text-foreground/85">
                 {c.content}

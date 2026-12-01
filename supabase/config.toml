@@ -1,0 +1,53 @@
+# Local Supabase stack for the Playwright smoke tests (`supabase start` in CI; see
+# .github/workflows/ci.yml, job e2e). Production is configured in the Supabase dashboard, not here.
+# Only what the smoke tests need is enabled.
+project_id = "watchclock"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:8080"
+additional_redirect_urls = ["http://127.0.0.1:8080/**"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# Same as production: sign-up needs a confirmed email. The smoke test confirms it in the DB.
+enable_confirmations = true
+
+[studio]
+enabled = false
+
+[realtime]
+enabled = false
+
+[storage]
+enabled = false
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = true
+
+# Functions called without a user JWT, deployed with --no-verify-jwt in production
+# (cron with a shared secret, or the public /discover page). Kept in sync so a CLI deploy
+# can't change how they're reached.
+[functions.enrich-shows]
+verify_jwt = false
+
+[functions.notify-premieres]
+verify_jwt = false
+
+[functions.public-trending]
+verify_jwt = false

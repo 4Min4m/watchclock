@@ -2,7 +2,7 @@
   "imports": {
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2",
     "fflate": "npm:fflate@0.8.2",
-    "csv-parse": "npm:csv-parse@5"
+    "csv-parse": "npm:csv-parse@7.0.3"
   },
   "tasks": {
     "test": "deno test --allow-read lib/"

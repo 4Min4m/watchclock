@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/")({
-  ssr: false,
+  // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
   beforeLoad: async () => {
     const {
       data: { session },

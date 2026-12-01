@@ -1,0 +1,28 @@
+# Dependency update PRs. CI runs on each one; review and squash-merge like any branch.
+# cooldown: a version must be this many days old before Dependabot proposes it (same idea as the
+# 24h min-release-age guard in .npmrc). Security updates are not delayed by cooldown.
+# Edge functions (supabase/functions/*/deno.json) are not covered by Dependabot: check them by hand.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    # majors arrive as separate PRs (one per package) so each can be judged on its own
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]

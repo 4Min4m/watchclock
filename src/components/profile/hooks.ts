@@ -13,8 +13,9 @@ import type { UserStats, FavoriteShow, ProfileRow, FollowListEntry } from "@/lib
  * database side for anon-role access, not this code.)
  */
 
-export function useProfileByUsername(username?: string) {
+export function useProfileByUsername(username?: string, initialData?: unknown) {
   return useQuery({
+    ...(initialData !== undefined ? { initialData: initialData as never } : {}),
     enabled: !!username,
     queryKey: ["profile-by-username", username],
     queryFn: async () => {
@@ -54,8 +55,9 @@ export function useOwnProfile(userId?: string) {
 }
 
 /** Reads the O(1) cached columns via get_user_stats — no live aggregation. */
-export function useUserStats(userId?: string) {
+export function useUserStats(userId?: string, initialData?: unknown) {
   return useQuery({
+    ...(initialData !== undefined ? { initialData: initialData as never } : {}),
     enabled: !!userId,
     queryKey: ["user-stats", userId],
     queryFn: async () => {
@@ -70,8 +72,9 @@ export function useUserStats(userId?: string) {
   });
 }
 
-export function useFavorites(userId?: string) {
+export function useFavorites(userId?: string, initialData?: unknown) {
   return useQuery({
+    ...(initialData !== undefined ? { initialData: initialData as never } : {}),
     enabled: !!userId,
     queryKey: ["favorites", userId],
     queryFn: async () => {

@@ -1,0 +1,189 @@
+# CI: runs on every push (so every PR shows checks) and on demand. Three independent jobs:
+#   db         SQL regression tests (scripts/test-db.sh) against Postgres 17 — production's
+#              version — using a fresh structure-only dump of production's public schema.
+#              The dump lives only in the runner's temp dir: never committed, never uploaded.
+#              Needs the SUPABASE_DB_URL secret (the Session pooler string; same one the backup
+#              and schema-dump workflows use).
+#   functions  deno check for every edge function + the importer's tests.
+#   frontend   npm ci, build (regenerates routeTree.gen.ts), tsc, build again, unit tests.
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump production's public schema (structure only, runner temp dir)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Repository secret SUPABASE_DB_URL is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          supabase db dump --db-url "$SUPABASE_DB_URL" --schema public -f "$RUNNER_TEMP/schema.sql"
+
+      - name: SQL regression tests
+        run: scripts/test-db.sh "$RUNNER_TEMP/schema.sql"
+
+      - name: Remove the dump
+        if: always()
+        run: rm -f "$RUNNER_TEMP/schema.sql"
+
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: deno check every edge function
+        run: |
+          for dir in supabase/functions/*/; do
+            [ -f "$dir/index.ts" ] || continue
+            echo "== $dir"
+            (cd "$dir" && deno check index.ts)
+          done
+      - name: Importer tests
+        working-directory: supabase/functions/import-tvtime
+        run: deno test --allow-read lib/
+      - name: Enrichment tests
+        working-directory: supabase/functions/enrich-shows
+        run: deno test movie-match.test.ts
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - run: npm test
+
+  # Playwright smoke tests (sign up, Browse, show page, mark watched, library status, import)
+  # against a LOCAL Supabase stack started in the runner — never production. The local database
+  # gets production's public-schema structure (same temp-dir dump as the db job) + every change
+  # file + a seeded catalog (e2e/setup-db.sh). Edge functions run locally from supabase/functions.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump production's public schema (before npm ci, so no package code runs while the secret is set)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Repository secret SUPABASE_DB_URL is not set."
+            exit 1
+          fi
+          supabase db dump --db-url "$SUPABASE_DB_URL" --schema public -f "$RUNNER_TEMP/schema.sql"
+
+      - run: npm ci
+
+      - name: Start local Supabase
+        run: supabase start
+
+      - name: Prepare local database
+        run: e2e/setup-db.sh "$RUNNER_TEMP/schema.sql" && rm -f "$RUNNER_TEMP/schema.sql"
+
+      - name: Serve edge functions locally
+        run: |
+          nohup supabase functions serve > "$RUNNER_TEMP/functions.log" 2>&1 &
+          sleep 15
+
+      - name: Point the app at the local stack
+        run: |
+          eval "$(supabase status -o env)"
+          echo "VITE_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "VITE_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Smoke tests
+        run: npx playwright test
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          echo "== edge functions"; tail -n 80 "$RUNNER_TEMP/functions.log" || true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 3
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup

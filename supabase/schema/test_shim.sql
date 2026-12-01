@@ -36,3 +36,17 @@ create table if not exists cron.job_run_details (jobid bigint, runid bigserial, 
 create schema if not exists net;
 create table if not exists net._http_response (id bigserial, status_code int, content_type text,
   headers jsonb, content text, timed_out boolean, error_msg text, created timestamptz default now());
+
+-- cron.schedule / cron.unschedule stand-ins: insert-or-update by job name, like pg_cron.
+create or replace function cron.schedule(job_name text, schedule text, command text) returns bigint
+language plpgsql as $$
+declare v bigint;
+begin
+  update cron.job j set schedule = $2, command = $3 where j.jobname = $1 returning jobid into v;
+  if v is null then
+    insert into cron.job (jobname, schedule, command) values ($1, $2, $3) returning jobid into v;
+  end if;
+  return v;
+end $$;
+create or replace function cron.unschedule(job_name text) returns boolean
+language sql as $$ delete from cron.job where jobname = $1 returning true $$;

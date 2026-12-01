@@ -15,7 +15,8 @@ export function SiteFooter() {
           <Link to="/about" className="hover:text-foreground">About</Link>
           <Link to="/discover" className="hover:text-foreground">Discover</Link>
           <Link to="/login" className="hover:text-foreground">Sign in</Link>
-          <Link to="/privacy">Privacy</Link>
+          <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
+          <Link to="/terms" className="hover:text-foreground">Terms</Link>
         </div>
       </div>
     </footer>

@@ -8,6 +8,7 @@ import {
 } from './column-map.ts';
 import type {
   NormalizedFollowRecord,
+  NormalizedMovieWatchRecord,
   NormalizedRatingRecord,
   NormalizedWatchRecord,
   ParsedExport,
@@ -16,32 +17,68 @@ import type {
 
 const MAX_ROW_ERRORS_TRACKED = 1_000;
 
-function isCsvEntry(name: string, data: Uint8Array): boolean {
-  if (data.length === 0) return false;
+/** Zip limits, checked against the archive's directory BEFORE anything is inflated.
+ *  fflate never writes more than an entry's declared size, so a header can't sneak a
+ *  bigger file past this check (tested in parser.test.ts). */
+export const MAX_ZIP_ENTRIES = 5_000;
+export const MAX_CSV_BYTES = 100 * 1024 * 1024; // all CSV files together, uncompressed
+
+function isCsvName(name: string): boolean {
   if (name.startsWith('__MACOSX/') || name.split('/').pop()?.startsWith('.')) return false;
   return /\.(csv|tsv)$/i.test(name);
 }
 
-/**
- * Parses a TV Time GDPR export zip into normalized records.
- *
- * Each CSV is streamed row-by-row through `csv-parse` (constant memory per
- * row, tolerant of ragged rows/BOM/quoting quirks). Malformed rows are
- * recorded as errors and skipped — a single bad line never aborts a
- * 40k-episode migration.
- */
-export async function parseTvTimeExport(zipBuffer: Buffer): Promise<ParsedExport> {
-  let entries: Record<string, Uint8Array>;
+/** List the archive's CSV entries and their declared sizes without inflating anything. */
+function listCsvEntries(zip: Uint8Array): Array<{ name: string; size: number }> {
+  const csvs: Array<{ name: string; size: number }> = [];
+  let entries = 0;
   try {
-    entries = unzipSync(new Uint8Array(zipBuffer));
+    unzipSync(zip, {
+      filter(file) {
+        entries += 1;
+        if (isCsvName(file.name) && file.originalSize > 0) {
+          csvs.push({ name: file.name, size: file.originalSize });
+        }
+        return false; // inflate nothing in this pass
+      },
+    });
   } catch (err) {
     throw new Error(
       `File is not a readable zip archive: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  if (entries > MAX_ZIP_ENTRIES) {
+    throw new Error(
+      `The archive contains ${entries} files; a TV Time export has far fewer. ` +
+        'Please upload the original, unmodified TV Time GDPR export zip.',
+    );
+  }
+  const total = csvs.reduce((n, c) => n + c.size, 0);
+  if (total > MAX_CSV_BYTES) {
+    throw new Error(
+      `The export's data files add up to ${Math.round(total / 1048576)} MB, more than the ` +
+        `${MAX_CSV_BYTES / 1048576} MB WatchClock can import at once. Please contact us so we can help.`,
+    );
+  }
+  return csvs;
+}
+
+/**
+ * Parses a TV Time GDPR export zip into normalized records.
+ *
+ * The archive's directory is checked first (entry count, total CSV size); then each CSV is
+ * inflated on its own, streamed row-by-row through `csv-parse`, and released before the
+ * next one, so only one file's bytes are in memory at a time. Non-CSV entries are never
+ * inflated. Malformed rows are recorded as errors and skipped — a single bad line never
+ * aborts a 40k-episode migration.
+ */
+export async function parseTvTimeExport(zipBuffer: Buffer): Promise<ParsedExport> {
+  const zip = new Uint8Array(zipBuffer);
+  const csvs = listCsvEntries(zip);
 
   const result: ParsedExport = {
     watches: [],
+    movieWatches: [],
     follows: [],
     ratings: [],
     errors: [],
@@ -49,8 +86,9 @@ export async function parseTvTimeExport(zipBuffer: Buffer): Promise<ParsedExport
     filesScanned: [],
   };
 
-  for (const [name, data] of Object.entries(entries)) {
-    if (!isCsvEntry(name, data)) continue;
+  for (const { name } of csvs) {
+    const data = unzipSync(zip, { filter: (f) => f.name === name })[name];
+    if (!data || data.length === 0) continue;
     result.filesScanned.push(name);
     await parseCsvEntry(name, data, result);
   }
@@ -96,11 +134,26 @@ async function parseCsvEntry(
       }
       if (kinds!.has('unknown') && kinds!.size === 1) return; // not a data file we understand
 
-      // Some export variants mix movies into tracking records — skip them.
+      // Tracking records mix entity types. Movies are imported (audit H4); anything else we
+      // don't understand is reported, never dropped silently.
       const entityType = resolver.raw(row, 'entityType')?.toLowerCase();
-      if (entityType && entityType !== 'episode' && entityType !== 'tv_show') continue;
+      const isMovieRow = entityType === 'movie' || (kinds!.has('movie_watches') && !entityType);
+      if (entityType && entityType !== 'episode' && entityType !== 'tv_show' && entityType !== 'movie') {
+        recordError(out, { sourceFile: fileName, lineNumber, rawRow: row,
+                           reason: `Unsupported entity_type '${entityType}'; row skipped` });
+        continue;
+      }
 
       try {
+        if (isMovieRow) {
+          if (kinds!.has('watch_history') || kinds!.has('movie_watches')) {
+            extractMovieWatch(row, resolver, fileName, lineNumber, out);
+          } else {
+            recordError(out, { sourceFile: fileName, lineNumber, rawRow: row,
+                               reason: 'Movie rows in this file (follows/ratings) are not imported yet' });
+          }
+          continue;
+        }
         if (kinds!.has('watch_history') && (!entityType || entityType === 'episode')) {
           extractWatch(row, resolver, fileName, lineNumber, out);
         }
@@ -129,6 +182,28 @@ async function parseCsvEntry(
       reason: `Failed to parse file: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
+}
+
+function extractMovieWatch(
+  row: Record<string, unknown>,
+  r: ColumnResolver,
+  fileName: string,
+  lineNumber: number,
+  out: ParsedExport,
+): void {
+  if (r.has('isWatched') && !r.bool(row, 'isWatched')) return;
+  const watchedAt = parseTimestampUtc(r.raw(row, 'watchedAt'));
+  if (!watchedAt) throw new Error('Missing or unparseable watch timestamp');
+  const movieName = r.raw(row, 'movieName');
+  if (!movieName) {
+    // Unknown export layout: say exactly what we saw, so the parser can be taught it.
+    recordError(out, {
+      sourceFile: fileName, lineNumber, rawRow: row,
+      reason: `Movie row without a recognisable title column (columns: ${Object.keys(row).join(', ')})`,
+    });
+    return;
+  }
+  out.movieWatches.push({ tvtimeMovieId: r.raw(row, 'movieId'), movieName, watchedAt });
 }
 
 const MAX_REWATCHES_EXPANDED = 10;

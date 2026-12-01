@@ -105,11 +105,18 @@ Deno.serve(async (req) => {
     return json({ error: "Too many import attempts. Please wait a while before trying again." }, 429);
   }
 
+  // A job silent for 10+ minutes is dead (its worker was killed: memory, wall-clock
+  // limit, redeploy); without this the user could never import again. Same rule as
+  // the expire-stale-imports cron (supabase/sql/2026-11-30_stale_import_jobs.sql).
+  const { error: expireErr } = await admin.rpc("expire_stale_import_jobs", { p_silent_minutes: 10 });
+  if (expireErr) console.error("expire_stale_import_jobs failed:", expireErr.message);
+
   const { data: activeJob } = await admin
     .from("import_jobs")
     .select("id")
     .eq("user_id", user.id)
     .in("status", ["pending", "processing"])
+    .limit(1)
     .maybeSingle();
   if (activeJob) {
     return json({ error: "An import is already running for your account.", jobId: activeJob.id }, 409);
