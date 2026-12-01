@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/about")({
-  ssr: false,
+  // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
   head: () => ({
     meta: [
       { title: "About — Watch'Clock" },

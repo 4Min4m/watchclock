@@ -154,3 +154,35 @@ test("moderation: block and report a profile, admin clears it and posts an annou
   await expect(page.getByText("Announcement posted")).toBeVisible();
   expect(sql(`select metadata->>'text' from public.activities where is_global order by id desc limit 1`)).toBe("Welcome to the WatchClock beta!");
 });
+
+test("public pages are server-rendered for crawlers: title, profile, sitemap, robots (audit M9)", async ({ request }) => {
+  // Plain HTTP, no JavaScript — what a search engine or link preview gets.
+  const id = sql(`select id from public.shows where tmdb_id = 999001 and type = 'tv'`);
+  const title = await request.get(`/title/${id}-smoke-test-show`);
+  expect(title.status()).toBe(200);
+  const html = await title.text();
+  expect(html).toContain("Smoke Test Show</h1>");
+  expect(html).toContain("A show that exists only in the smoke tests.");
+  expect(html).toContain('"@type":"TVSeries"');
+  expect(html).toMatch(new RegExp(`<link rel="canonical" href="[^"]+/title/${id}-smoke-test-show"`));
+
+  const missing = await request.get("/title/987654321-nope");
+  expect(missing.status()).toBe(404);
+  expect(await missing.text()).toContain("noindex");
+
+  // The second user from the moderation test; signed-out view.
+  const profile = await (await request.get("/u/smoke_other")).text();
+  expect(profile).toContain("@smoke_other");
+  expect(profile).toContain('rel="canonical"');
+  expect(profile).not.toContain("noindex");
+
+  const sitemap = await request.get("/sitemap.xml");
+  expect(sitemap.headers()["content-type"]).toContain("application/xml");
+  const xml = await sitemap.text();
+  expect(xml).toContain(`/title/${id}-smoke-test-show</loc>`);
+  expect(xml).not.toContain("/u/"); // profiles aren't listed
+
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain("Disallow: /settings");
+  expect(robots).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
+});

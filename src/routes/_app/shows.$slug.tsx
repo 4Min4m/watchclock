@@ -25,7 +25,7 @@ import {
   DropdownMenuItem, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { seo } from "@/lib/seo";
+import { canonical, seo } from "@/lib/seo";
 import { track } from "@/lib/analytics";
 import { SeasonAccordion } from "@/components/show-detail/SeasonAccordion";
 import { ReactionBar, CharacterPoll } from "@/components/show-detail/EpisodeSocial";
@@ -53,6 +53,8 @@ export const Route = createFileRoute("/_app/shows/$slug")({
         title: name || "Show",
         description: `Track your progress through ${name || "this show"} — episodes, seasons, and what to watch next.`,
       }),
+      // The public, indexable version of this page (audit M9).
+      links: canonical(`/title/${params.slug}`),
     };
   },
   component: ShowDetail,

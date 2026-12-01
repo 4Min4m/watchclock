@@ -1,7 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /settings
-Disallow: /import
-Disallow: /history
-
-Sitemap: https://watchclock.vercel.app/sitemap.xml

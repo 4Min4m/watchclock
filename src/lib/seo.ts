@@ -1,8 +1,18 @@
 const SITE_NAME = "WatchClock";
 const DEFAULT_DESCRIPTION =
   "Track every episode, never miss a premiere. WatchClock is the cinematic TV tracker built for people migrating from TV Time.";
-// Update this once you know your Vercel URL (e.g. https://watchclock.vercel.app)
-const SITE_URL = "https://watchclockapp.vercel.app";
+// Canonical site address: set VITE_SITE_URL in Vercel when the custom domain arrives (H5).
+export const SITE_URL: string = (import.meta.env.VITE_SITE_URL || "https://watchclockapp.vercel.app").replace(/\/$/, "");
+
+/** Absolute URL on the canonical site. */
+export function siteUrl(path = "/"): string {
+  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/** <link rel="canonical"> for TanStack Router's head `links`. */
+export function canonical(path: string) {
+  return [{ rel: "canonical", href: siteUrl(path) }];
+}
 
 interface SeoInput {
   title?: string;

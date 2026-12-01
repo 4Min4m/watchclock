@@ -3,7 +3,7 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 
 export const Route = createFileRoute("/privacy")({
-  ssr: false,
+  // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
   head: () => ({
     meta: [
       { title: "Privacy Policy — Watch'Clock" },

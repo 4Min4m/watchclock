@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "node --experimental-strip-types --no-warnings --test src/lib/paging.test.ts src/lib/consent.test.ts src/lib/security-headers.test.ts",
+    "test": "node --experimental-strip-types --no-warnings --test src/lib/paging.test.ts src/lib/consent.test.ts src/lib/security-headers.test.ts src/lib/sitemap.test.ts",
     "test:db": "scripts/test-db.sh"
   },
   "dependencies": {
