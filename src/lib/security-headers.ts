@@ -28,7 +28,8 @@ const CSP_DIRECTIVES: Record<string, string[]> = {
     "https://us.i.posthog.com", "https://eu.i.posthog.com",
     "https://us-assets.i.posthog.com", "https://eu-assets.i.posthog.com",
   ],
-  "worker-src": ["'self'"],
+  // blob: — Sentry Session Replay compresses recordings in a worker made from a blob: URL.
+  "worker-src": ["'self'", "blob:"],
   "manifest-src": ["'self'"],
   "frame-ancestors": ["'none'"],
   "base-uri": ["'self'"],
