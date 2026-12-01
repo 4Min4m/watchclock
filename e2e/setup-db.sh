@@ -21,5 +21,14 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 SQL
+# The WatchClock system account: global announcements are posted as this profile
+# (post_global_message; delete-account refuses to delete it). Production has one.
+"${PSQL[@]}" <<'SQL'
+insert into auth.users (id, email, aud, role)
+values ('00000000-0000-0000-0000-000000000001', 'system@watchclock.invalid', 'authenticated', 'authenticated')
+on conflict (id) do nothing;
+update public.profiles set username = 'watchclock', display_name = 'WatchClock'
+ where id = '00000000-0000-0000-0000-000000000001';
+SQL
 "${PSQL[@]}" -f e2e/seed.sql >/dev/null
 echo "local database ready: $("${PSQL[@]}" -At -c "select count(*) from public.shows") shows"

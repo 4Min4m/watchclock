@@ -126,7 +126,7 @@ test("security headers on pages (audit M3)", async ({ request }) => {
 
 test("moderation: block and report a profile, admin clears it and posts an announcement (audit M6)", async () => {
   // A second user, created the way sign-up does (the trigger makes the profile).
-  sql(`insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-00000000e2e2', 'other-${Date.now()}@example.com', 'authenticated', 'authenticated')`);
+  sql(`insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-00000000e2e2', 'other-${Date.now()}@example.com', 'authenticated', 'authenticated') on conflict (id) do nothing`);
   sql(`update public.profiles set username = 'smoke_other', bio = 'Buy followers at example.com' where id = '00000000-0000-0000-0000-00000000e2e2'`);
 
   await page.goto("/u/smoke_other");
