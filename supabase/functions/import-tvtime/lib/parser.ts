@@ -8,6 +8,7 @@ import {
 } from './column-map.ts';
 import type {
   NormalizedFollowRecord,
+  NormalizedMovieWatchRecord,
   NormalizedRatingRecord,
   NormalizedWatchRecord,
   ParsedExport,
@@ -77,6 +78,7 @@ export async function parseTvTimeExport(zipBuffer: Buffer): Promise<ParsedExport
 
   const result: ParsedExport = {
     watches: [],
+    movieWatches: [],
     follows: [],
     ratings: [],
     errors: [],
@@ -132,11 +134,26 @@ async function parseCsvEntry(
       }
       if (kinds!.has('unknown') && kinds!.size === 1) return; // not a data file we understand
 
-      // Some export variants mix movies into tracking records — skip them.
+      // Tracking records mix entity types. Movies are imported (audit H4); anything else we
+      // don't understand is reported, never dropped silently.
       const entityType = resolver.raw(row, 'entityType')?.toLowerCase();
-      if (entityType && entityType !== 'episode' && entityType !== 'tv_show') continue;
+      const isMovieRow = entityType === 'movie' || (kinds!.has('movie_watches') && !entityType);
+      if (entityType && entityType !== 'episode' && entityType !== 'tv_show' && entityType !== 'movie') {
+        recordError(out, { sourceFile: fileName, lineNumber, rawRow: row,
+                           reason: `Unsupported entity_type '${entityType}'; row skipped` });
+        continue;
+      }
 
       try {
+        if (isMovieRow) {
+          if (kinds!.has('watch_history') || kinds!.has('movie_watches')) {
+            extractMovieWatch(row, resolver, fileName, lineNumber, out);
+          } else {
+            recordError(out, { sourceFile: fileName, lineNumber, rawRow: row,
+                               reason: 'Movie rows in this file (follows/ratings) are not imported yet' });
+          }
+          continue;
+        }
         if (kinds!.has('watch_history') && (!entityType || entityType === 'episode')) {
           extractWatch(row, resolver, fileName, lineNumber, out);
         }
@@ -165,6 +182,28 @@ async function parseCsvEntry(
       reason: `Failed to parse file: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
+}
+
+function extractMovieWatch(
+  row: Record<string, unknown>,
+  r: ColumnResolver,
+  fileName: string,
+  lineNumber: number,
+  out: ParsedExport,
+): void {
+  if (r.has('isWatched') && !r.bool(row, 'isWatched')) return;
+  const watchedAt = parseTimestampUtc(r.raw(row, 'watchedAt'));
+  if (!watchedAt) throw new Error('Missing or unparseable watch timestamp');
+  const movieName = r.raw(row, 'movieName');
+  if (!movieName) {
+    // Unknown export layout: say exactly what we saw, so the parser can be taught it.
+    recordError(out, {
+      sourceFile: fileName, lineNumber, rawRow: row,
+      reason: `Movie row without a recognisable title column (columns: ${Object.keys(row).join(', ')})`,
+    });
+    return;
+  }
+  out.movieWatches.push({ tvtimeMovieId: r.raw(row, 'movieId'), movieName, watchedAt });
 }
 
 const MAX_REWATCHES_EXPANDED = 10;

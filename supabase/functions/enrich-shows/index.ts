@@ -27,6 +27,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { fetchTvmazeEpisodes, lookupTvmazeId, TvmazeRateLimited } from "./tvmaze.ts";
+import { type MovieCandidate, pickMovie, splitYear } from "./movie-match.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -384,10 +385,27 @@ function prepareQuery(rawName: string): { query: string; year: string | null } {
  * refused by trg_shows_type_flip_guard anyway (burning an attempt each run,
  * as "Monster (2022)" did against a 2023 film of the same name).
  */
+interface MovieSearchResponse {
+  results: MovieCandidate[];
+}
+
+/** Movie-only lookup for rows the importer created as movies (choice logic in movie-match.ts). */
+async function resolveMovie(show: { name: string }): Promise<Resolution | null> {
+  const { query } = splitYear(show.name);
+  if (!query) return null;
+  const search = await tmdb<MovieSearchResponse>("/search/movie", { query });
+  const pick = pickMovie(search.results, show.name);
+  return pick ? { media: "movie", tmdbId: pick.id, matchedTitle: pick.title } : null;
+}
+
 async function resolveMedia(show: ClaimedShow, seriesOnly = false): Promise<Resolution | null> {
   if (show.tmdb_id !== null && (show.type === "tv" || show.type === "movie")) {
     return { media: show.type, tmdbId: show.tmdb_id, matchedTitle: show.name };
   }
+  // Rows created as movies by the TV Time importer (resolve_import_movies) are movies by
+  // construction: never look them up as a series (and never through tvdb_id, which is TVDB's
+  // series numbering).
+  if (show.type === "movie") return await resolveMovie(show);
 
   if (show.tvdb_id !== null) {
     try {

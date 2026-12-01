@@ -9,6 +9,14 @@ export interface NormalizedWatchRecord {
   watchedAt: string;
 }
 
+/** A single "movie watched" event (audit H4): resolved by TV Time id or name, never by TVDB id. */
+export interface NormalizedMovieWatchRecord {
+  /** TV Time's movie id, when the export has one. */
+  tvtimeMovieId: string | null;
+  movieName: string;
+  watchedAt: string;
+}
+
 /** A followed show → watchlist entry. */
 export interface NormalizedFollowRecord {
   showTvdbId: number | null;
@@ -39,6 +47,7 @@ export interface RowError {
 /** Everything extracted from the GDPR zip, ready for the DB pipeline. */
 export interface ParsedExport {
   watches: NormalizedWatchRecord[];
+  movieWatches: NormalizedMovieWatchRecord[];
   follows: NormalizedFollowRecord[];
   ratings: NormalizedRatingRecord[];
   errors: RowError[];

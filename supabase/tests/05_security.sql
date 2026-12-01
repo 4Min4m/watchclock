@@ -22,7 +22,8 @@ select test.eq((select string_agg(f, ',') from unnest(array[
     'public.check_rate_limit(uuid,text,integer,integer)', 'public.recompute_user_stats(uuid)',
     'public.recompute_user_movie_stats(uuid)', 'public.expire_stale_import_jobs(integer)',
     'public.apply_tvmaze_airtimes(bigint,integer,jsonb)', 'public.tvmaze_candidates(integer)',
-    'public.apply_tmdb_recommendations(bigint,jsonb)', 'public.claim_shows_for_enrichment(integer,integer)']) f
+    'public.apply_tmdb_recommendations(bigint,jsonb)', 'public.claim_shows_for_enrichment(integer,integer)',
+    'public.resolve_import_movies(jsonb)']) f
   where has_function_privilege('anon', f::regprocedure, 'execute')
      or has_function_privilege('authenticated', f::regprocedure, 'execute')), null::text,
   'service-only functions callable by anon/authenticated');

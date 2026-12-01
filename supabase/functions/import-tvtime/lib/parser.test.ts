@@ -265,3 +265,50 @@ Deno.test("hostile CSV headers (__proto__, constructor) parse without polluting 
   assertEquals(result.watches.length, 1);
   assertEquals(Object.prototype.hasOwnProperty.call(Object.prototype, "x"), false);
 });
+
+// ---------------------------------------------------------------------------
+// Movies (audit H4). The tracking-records layout (entity_type / entity_id) is what the
+// existing code assumed; layouts we can't read produce row errors, never silent drops.
+// ---------------------------------------------------------------------------
+Deno.test("movies: entity_type=movie rows in tracking records become movie watches", async () => {
+  const result = await parseTvTimeExport(makeZip({
+    "tracking-prod-records.csv":
+      "entity_type,entity_id,movie_name,tv_show_id,episode_season_number,episode_number,created_at\n" +
+      "movie,555,Dune (2021),,,,2024-03-01 21:00:00\n" +
+      "episode,999,,12345,1,3,2024-03-02 21:00:00\n",
+  }));
+  assertEquals(result.movieWatches, [{ tvtimeMovieId: "555", movieName: "Dune (2021)", watchedAt: "2024-03-01T21:00:00.000Z" }]);
+  assertEquals(result.watches.length, 1);
+  assertEquals(result.errors.length, 0);
+});
+
+Deno.test("movies: a movie row without a title column is reported with its columns", async () => {
+  const result = await parseTvTimeExport(makeZip({
+    "tracking-prod-records.csv": "entity_type,entity_id,created_at\nmovie,555,2024-03-01 21:00:00\n",
+  }));
+  assertEquals(result.movieWatches.length, 0);
+  assertEquals(result.errors.length, 1);
+  assertEquals(result.errors[0].reason.startsWith("Movie row without a recognisable title column (columns: entity_type, entity_id, created_at)"), true);
+});
+
+Deno.test("movies: unknown entity types are reported, not dropped silently", async () => {
+  const result = await parseTvTimeExport(makeZip({
+    "tracking-prod-records.csv": "entity_type,entity_id,tv_show_name,created_at\nlist,1,Some List,2024-03-01 21:00:00\n",
+  }));
+  assertEquals(result.errors.length, 1);
+  assertEquals(result.errors[0].reason, "Unsupported entity_type 'list'; row skipped");
+});
+
+Deno.test("movies: a dedicated movie file is read", async () => {
+  const result = await parseTvTimeExport(makeZip({
+    "seen_movie.csv": "movie_id,movie_name,watched_at\n77,Arrival,2023-11-01 20:00:00\n",
+  }));
+  assertEquals(result.movieWatches, [{ tvtimeMovieId: "77", movieName: "Arrival", watchedAt: "2023-11-01T20:00:00.000Z" }]);
+});
+
+Deno.test("movies: movie rows in a ratings file are reported (not imported yet)", async () => {
+  const result = await parseTvTimeExport(makeZip({
+    "ratings.csv": "entity_type,tv_show_id,tv_show_name,rating\nmovie,1,Arrival,8\n",
+  }));
+  assertEquals(result.errors.map((e) => e.reason), ["Movie rows in this file (follows/ratings) are not imported yet"]);
+});

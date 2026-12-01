@@ -43,6 +43,9 @@ select u, s, 'watching'
                ('00000000-0000-0000-0000-00000000000c'::uuid)) v(u),
        generate_series(1, 40) s;
 
+-- Explicit ids above don't advance the identity sequence; new rows must not collide with them.
+select setval(pg_get_serial_sequence('public.shows', 'id'), (select max(id) from public.shows));
+
 -- History, one row per statement as the app does it (as the user, through RLS).
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';

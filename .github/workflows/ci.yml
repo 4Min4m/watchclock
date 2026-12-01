@@ -89,6 +89,9 @@ jobs:
       - name: Importer tests
         working-directory: supabase/functions/import-tvtime
         run: deno test --allow-read lib/
+      - name: Enrichment tests
+        working-directory: supabase/functions/enrich-shows
+        run: deno test movie-match.test.ts
 
   frontend:
     runs-on: ubuntu-latest

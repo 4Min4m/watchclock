@@ -5,7 +5,7 @@
 // trg_seasons_not_movie does ("Cannot attach seasons/episodes to a movie").
 import { assertEquals } from "jsr:@std/assert@1";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveEpisodes } from "./importer.ts";
+import { importTvtimeMovies, resolveEpisodes } from "./importer.ts";
 import type { ParsedExport } from "./types.ts";
 
 function stubAdmin(movieIds: Set<number>) {
@@ -43,6 +43,7 @@ const watch = (tvdb: number, s: number, e: number) => ({
 Deno.test("resolveEpisodes: episode rows for a catalog movie are skipped, not fatal", async () => {
   const parsed: ParsedExport = {
     watches: [watch(81189, 1, 1), watch(81189, 1, 2), watch(325882, 1, 1)],
+    movieWatches: [],
     follows: [], ratings: [], errors: [], rowsParsed: 3, filesScanned: [],
   };
   const showIdByKey = new Map([["tvdb:81189", 10], ["tvdb:325882", 20]]);
@@ -59,4 +60,33 @@ Deno.test("resolveEpisodes: episode rows for a catalog movie are skipped, not fa
   for (const c of calls) {
     assertEquals(c.rows.some((r) => r.show_id === 20), false, `${c.table} must not include the movie`);
   }
+});
+
+Deno.test("importTvtimeMovies: titles resolved once, every watch saved under its movie", async () => {
+  const rpcCalls: unknown[] = [];
+  const upserts: Array<Record<string, unknown>> = [];
+  const admin = {
+    rpc(name: string, args: { p_items: Array<{ key: string }> }) {
+      rpcCalls.push({ name, n: args.p_items.length });
+      return Promise.resolve({
+        data: args.p_items.map((it, i) => ({ key: it.key, show_id: 500 + i, created: i === 0 })),
+        error: null,
+      });
+    },
+    from(_table: string) {
+      return { upsert(rows: Array<Record<string, unknown>>) { upserts.push(...rows); return Promise.resolve({ error: null }); } };
+    },
+  } as unknown as SupabaseClient;
+  const at = (d: string) => `2024-01-0${d}T20:00:00.000Z`;
+  const result = await importTvtimeMovies(admin, "u1", [
+    { tvtimeMovieId: "1", movieName: "Dune", watchedAt: at("1") },
+    { tvtimeMovieId: "1", movieName: "Dune", watchedAt: at("2") },   // rewatch: same title
+    { tvtimeMovieId: "1", movieName: "Dune", watchedAt: at("2") },   // exact duplicate row
+    { tvtimeMovieId: null, movieName: "Arrival", watchedAt: at("3") },
+    { tvtimeMovieId: null, movieName: "  arrival ", watchedAt: at("4") }, // same title by name
+  ], () => Promise.resolve());
+  assertEquals(rpcCalls, [{ name: "resolve_import_movies", n: 2 }]);
+  assertEquals(result, { imported: 4, titlesCreated: 1 });
+  assertEquals(upserts.map((r) => `${r.show_id}@${r.watched_at}`).sort(),
+    [`500@${at("1")}`, `500@${at("2")}`, `501@${at("3")}`, `501@${at("4")}`]);
 });

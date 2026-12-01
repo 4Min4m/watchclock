@@ -20,7 +20,9 @@ export type SemanticField =
   | 'archived'
   | 'rating'
   | 'ratedAt'
-  | 'entityType';
+  | 'entityType'
+  | 'movieName'
+  | 'movieId';
 
 const COLUMN_ALIASES: Record<SemanticField, string[]> = {
   showTvdbId: ['tv_show_id', 'series_id', 'show_id', 'tvdb_show_id', 'series_tvdb_id'],
@@ -36,6 +38,10 @@ const COLUMN_ALIASES: Record<SemanticField, string[]> = {
   rating: ['rating', 'user_rating', 'score', 'stars'],
   ratedAt: ['created_at', 'rated_at', 'updated_at'],
   entityType: ['entity_type', 'type'],
+  // Movies (audit H4). Assumed from the entity_type/entity_id layout of tracking records; a
+  // movie row without a usable name is reported as a row error naming the columns it had.
+  movieName: ['movie_name', 'movie_title', 'film_name', 'title', 'name', 'tv_show_name'],
+  movieId: ['movie_id', 'tvdb_movie_id', 'tvtime_movie_id', 'entity_id'],
 };
 
 function normalizeHeader(h: string): string {
@@ -112,10 +118,11 @@ export class ColumnResolver {
   }
 }
 
-export type FileKind = 'watch_history' | 'followed_shows' | 'ratings' | 'unknown';
+export type FileKind = 'watch_history' | 'movie_watches' | 'followed_shows' | 'ratings' | 'unknown';
 
 const FILENAME_PATTERNS: Array<{ kind: FileKind; pattern: RegExp }> = [
   { kind: 'watch_history', pattern: /(seen_episode|tracking[-_]prod[-_]records|watch(ed)?[-_]?histor|series[-_]episodes)/i },
+  { kind: 'movie_watches', pattern: /(seen[-_]movie|watched[-_]movie|movie[-_]?(watch|histor|tracking))/i },
   { kind: 'followed_shows', pattern: /(followed[-_]tv[-_]show|watch[-_]?list|following)/i },
   { kind: 'ratings', pattern: /(^|\/)ratings?\b|user[-_]tv[-_]show[-_]data/i },
 ];
@@ -138,7 +145,10 @@ export function classifyFile(fileName: string, resolver: ColumnResolver): Set<Fi
     resolver.has('episodeTvdbId') ||
     (resolver.has('seasonNumber') && resolver.has('episodeNumber'));
 
+  const looksLikeMovieFile =
+    resolver.has('movieId') && !looksLikeEpisodeRow && /movie/i.test(fileName);
   if (looksLikeEpisodeRow && resolver.has('watchedAt')) kinds.add('watch_history');
+  if (looksLikeMovieFile && resolver.has('watchedAt')) kinds.add('movie_watches');
   if (resolver.has('rating') && looksLikeShowRow) kinds.add('ratings');
   if (
     kinds.size === 0 &&

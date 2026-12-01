@@ -77,14 +77,21 @@ test("TV Time import runs to completion", async () => {
     "999002,Imported Smoke Show,1,1,1,2024-01-01 20:00:00\n" +
     "999002,Imported Smoke Show,2,1,2,2024-01-08 20:00:00\n" +
     "999002,Imported Smoke Show,3,1,3,2024-01-15 20:00:00\n";
-  const zip = Buffer.from(zipSync({ "seen_episode.csv": strToU8(csv) }));
+  // A movie in the tracking-records layout (entity_type/entity_id): saved on the FIRST import (audit H4).
+  const tracking =
+    "entity_type,entity_id,movie_name,created_at\n" +
+    "movie,880001,Smoke Test Movie (2019),2024-02-01 21:00:00\n";
+  const zip = Buffer.from(zipSync({ "seen_episode.csv": strToU8(csv), "tracking-prod-records.csv": strToU8(tracking) }));
 
   await page.goto("/import");
   await page.locator('input[type="file"]').setInputFiles({ name: "tvtime-export.zip", mimeType: "application/zip", buffer: zip });
   await page.getByRole("button", { name: "Start import" }).click();
   await expect(page.getByRole("button", { name: "Import another" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("3 watch events").first()).toBeVisible();
+  await expect(page.getByText("4 watch events").first()).toBeVisible();
 
   expect(sql(`select status from public.import_jobs where user_id = ${me} order by created_at desc limit 1`)).toBe("completed");
   expect(sql(`select count(*) from public.user_watch_history where user_id = ${me} and source = 'tvtime_import'`)).toBe("3");
+  expect(sql(`select s.type || '|' || s.name from public.user_movie_watches w join public.shows s on s.id = w.show_id
+              where w.user_id = ${me}`)).toBe("movie|Smoke Test Movie (2019)");
+  expect(sql(`select stat_movies from public.profiles where id = ${me}`)).toBe("1");
 });
