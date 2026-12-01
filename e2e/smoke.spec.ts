@@ -83,7 +83,7 @@ test("TV Time import runs to completion", async () => {
   await page.locator('input[type="file"]').setInputFiles({ name: "tvtime-export.zip", mimeType: "application/zip", buffer: zip });
   await page.getByRole("button", { name: "Start import" }).click();
   await expect(page.getByRole("button", { name: "Import another" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("3 watch events")).toBeVisible();
+  await expect(page.getByText("3 watch events").first()).toBeVisible();
 
   expect(sql(`select status from public.import_jobs where user_id = ${me} order by created_at desc limit 1`)).toBe("completed");
   expect(sql(`select count(*) from public.user_watch_history where user_id = ${me} and source = 'tvtime_import'`)).toBe("3");
