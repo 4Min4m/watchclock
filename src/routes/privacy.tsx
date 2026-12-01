@@ -18,7 +18,7 @@ export const Route = createFileRoute("/privacy")({
 });
 
 // Last substantive update to this policy. Bump when the content changes.
-const LAST_UPDATED = "August 2026";
+const LAST_UPDATED = "December 2026";
 const CONTACT_EMAIL = "watchclockapp@gmail.com";
 
 function PrivacyPage() {
@@ -83,6 +83,13 @@ function PrivacyPage() {
                 details (browser, page, IP address) to help us fix bugs. It does not
                 receive your tracking data or the content you create.
               </li>
+              <li>
+                <strong className="text-foreground">Usage analytics — only if you allow it.</strong>{" "}
+                Off unless you choose "Allow" (the banner, or Settings → Privacy). If you do, we record
+                pages you open and a few product events (signing up, finishing an import, adding a
+                title to your library, rating), linked to your account ID when you're signed in. No
+                session recordings, no click tracking.
+              </li>
             </ul>
             <p className="mt-3">
               We do not run advertising, we do not sell your data, and we do not track you
@@ -95,8 +102,9 @@ function PrivacyPage() {
               We process your account and tracking data to provide the service you signed
               up for — that is our contractual basis under the GDPR. We process limited
               technical and error data to keep the app working and secure, which is our
-              legitimate interest. We do not use your data for any purpose beyond running
-              and improving Watch'Clock.
+              legitimate interest. Usage analytics run only with your consent, which you can
+              withdraw anytime in Settings → Privacy. We do not use your data for any purpose
+              beyond running and improving Watch'Clock.
             </p>
           </Section>
 
@@ -107,8 +115,8 @@ function PrivacyPage() {
             </p>
             <ul className="mt-3 list-disc space-y-1.5 pl-5">
               <li>
-                <strong className="text-foreground">Supabase</strong> — hosts our database
-                and handles authentication.
+                <strong className="text-foreground">Supabase</strong> — hosts our database,
+                handles authentication and sends account emails (confirmation, password reset).
               </li>
               <li>
                 <strong className="text-foreground">Vercel</strong> — hosts and serves the
@@ -131,7 +139,32 @@ function PrivacyPage() {
                 <strong className="text-foreground">GitHub</strong> — stores encrypted
                 database backups. Backups are encrypted before they leave our systems.
               </li>
+              <li>
+                <strong className="text-foreground">PostHog</strong> — usage analytics, only if
+                you allow them (see above).
+              </li>
+              <li>
+                <strong className="text-foreground">TVmaze</strong> — supplies exact episode air
+                times. Like TMDB, it is queried by our servers and never receives your data.
+              </li>
             </ul>
+          </Section>
+
+          <Section title="Cookies and local storage">
+            <p>
+              We don't use advertising or cross-site cookies. Your browser stores: your sign-in
+              session (so you stay signed in — strictly necessary), and your analytics choice.
+              PostHog stores an identifier in your browser only after you choose "Allow".
+            </p>
+          </Section>
+
+          <Section title="Where your data is processed">
+            <p>
+              Our database is hosted in the EU (Frankfurt). Some providers above — such as Vercel,
+              Sentry, PostHog and GitHub — may process data in the United States. For those
+              transfers we rely on the safeguards the providers offer under the GDPR, such as the
+              EU–US Data Privacy Framework or the European Commission's standard contractual clauses.
+            </p>
           </Section>
 
           <Section title="Your rights">
@@ -151,7 +184,15 @@ function PrivacyPage() {
                 Settings page at any time.
               </li>
               <li>
-                For access to a copy of your data, or any other request, email us at{" "}
+                <strong className="text-foreground">Download a copy</strong> of everything we hold
+                about you: Settings → Your data → Download my data (a JSON file).
+              </li>
+              <li>
+                <strong className="text-foreground">Withdraw analytics consent</strong> anytime:
+                Settings → Privacy.
+              </li>
+              <li>
+                For any other request, email us at{" "}
                 <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-2">
                   {CONTACT_EMAIL}
                 </a>
@@ -168,8 +209,9 @@ function PrivacyPage() {
             <p>
               We keep your data for as long as your account exists. When you delete your
               account, your data is removed from our live systems immediately. Encrypted
-              backups are kept on a short rotation and age out automatically, so any
-              residual copy disappears shortly after.
+              backups are kept for 30 days and then deleted automatically, so any residual
+              copy disappears within a month. Reports of rows an import couldn't match are
+              kept with your account so you can review them, and are deleted with it.
             </p>
           </Section>
 
@@ -184,6 +226,8 @@ function PrivacyPage() {
             <p>
               If we make meaningful changes, we'll update the date at the top of this page.
               Continued use of the app after a change means you accept the updated policy.
+              See also our{" "}
+              <Link to="/terms" className="text-primary underline underline-offset-2">Terms of Service</Link>.
             </p>
           </Section>
         </div>

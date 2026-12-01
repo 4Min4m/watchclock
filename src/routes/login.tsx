@@ -339,10 +339,14 @@ async function sendReset() {
         </div>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          By continuing you agree to our {" "}
+          By continuing you confirm you're 16 or older and agree to our{" "}
+          <Link to="/terms" className="underline underline-offset-2 hover:text-foreground">
+            Terms of Service
+          </Link>{" "}
+          and{" "}
           <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">
             Privacy Policy
-            </Link>
+          </Link>
           .
         </p>
       </motion.div>

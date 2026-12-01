@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { AuthProvider } from "../lib/auth";
 import { Toaster } from "../components/ui/sonner";
+import { AnalyticsConsentBanner } from "../components/layout/AnalyticsConsentBanner";
 import { AlertTriangle, Home, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sentry } from "@/lib/sentry";
@@ -176,6 +177,7 @@ function RootComponent() {
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
         <Toaster theme="dark" position="bottom-right" />
+        <AnalyticsConsentBanner />
       </AuthProvider>
     </QueryClientProvider>
   );

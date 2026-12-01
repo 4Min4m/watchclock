@@ -11,6 +11,8 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
+import { analyticsAvailable, denyAnalytics, grantAnalytics } from "@/lib/analytics";
+import { getConsent } from "@/lib/consent";
 
 export const Route = createFileRoute("/_app/settings")({
   ssr: false,
@@ -119,6 +121,7 @@ function SettingsPage() {
         </section>
         <ChangePassword isOAuthOnly={isOAuthOnly} />
         <NotificationSettings />
+        <AnalyticsSetting />
         <DownloadMyData />
         <DangerZone />
       </motion.div>
@@ -288,6 +291,34 @@ function NotificationSettings() {
           checked={notifyPremieres}
           disabled={!loaded || saving}
           onCheckedChange={toggle}
+        />
+      </div>
+    </section>
+  );
+}
+
+/** Opt-in analytics (audit H7): the same choice as the consent banner, changeable anytime. */
+function AnalyticsSetting() {
+  const [on, setOn] = useState(() => getConsent() === "granted");
+  if (!analyticsAvailable()) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-4 text-base font-semibold">Privacy</h2>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Label htmlFor="analytics-consent">Anonymous usage analytics</Label>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Helps us see which features are used. Off unless you turn it on.
+          </p>
+        </div>
+        <Switch
+          id="analytics-consent"
+          checked={on}
+          onCheckedChange={(v) => {
+            if (v) grantAnalytics();
+            else denyAnalytics();
+            setOn(v);
+          }}
         />
       </div>
     </section>
