@@ -10,6 +10,7 @@ import { seo } from "@/lib/seo";
 import { useProfileByUsername, useUserStats, useFavorites } from "@/components/profile/hooks";
 import { StatsRow } from "@/components/profile/StatsRow";
 import { FollowButton } from "@/components/profile/FollowButton";
+import { ProfileSafetyActions } from "@/components/moderation/ProfileSafetyActions";
 import { FavoritesShelf } from "@/components/profile/FavoritesShelf";
 import { FollowListModal } from "@/components/profile/FollowListModal";
 
@@ -130,7 +131,10 @@ function PublicProfilePage() {
                   <Link to="/profile">Edit in app</Link>
                 </Button>
               ) : user ? (
-                <FollowButton viewerId={user.id} targetId={p.id} className="mb-1" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <FollowButton viewerId={user.id} targetId={p.id} className="mb-1" />
+                  <ProfileSafetyActions viewerId={user.id} targetId={p.id} username={p.username ?? "this user"} />
+                </div>
               ) : (
                 <Button asChild className="mb-1">
                   <Link to="/login">Sign in to follow</Link>

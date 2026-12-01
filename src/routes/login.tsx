@@ -15,6 +15,7 @@ import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Turnstile, TURNSTILE_SITE_KEY } from "@/components/auth/Turnstile";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -75,6 +76,10 @@ function LoginPage() {
   
   // Password reset state
   const [resetMode, setResetMode] = useState(false);
+  // CAPTCHA (only when VITE_TURNSTILE_SITE_KEY is set). Tokens are single-use: reset after each attempt.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const needCaptcha = !!TURNSTILE_SITE_KEY;
   const [resetting, setResetting] = useState(false);
 
   // Kept for defense-in-depth: the beforeLoad guard catches this before
@@ -103,11 +108,17 @@ async function sendReset() {
     toast.error("Please enter your email address first");
     return;
   }
+  if (needCaptcha && !captchaToken) {
+    toast.error("Please complete the check below first");
+    return;
+  }
   setResetting(true);
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
     redirectTo: `${window.location.origin}/auth/reset-password`,
+    ...(captchaToken ? { captchaToken } : {}),
   });
   setResetting(false);
+  setCaptchaKey((k) => k + 1);
   if (error) {
     toast.error(error.message);
     return;
@@ -121,10 +132,15 @@ async function sendReset() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (needCaptcha && !captchaToken) {
+      setError("Please complete the check below first.");
+      return;
+    }
     setLoading(true);
     const fn = mode === "signin" ? signIn : signUp;
-    const result = await fn(email, password);
+    const result = await fn(email, password, captchaToken ?? undefined);
     setLoading(false);
+    setCaptchaKey((k) => k + 1);
     if (result.error) {
       setError(toMessage(result.error));
       return;
@@ -319,6 +335,8 @@ async function sendReset() {
                 {error}
               </motion.div>
             )}
+
+            <Turnstile onToken={setCaptchaToken} resetKey={captchaKey} />
 
             {!resetMode && (
               <Button

@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { seo } from "@/lib/seo";
+import { AdminModeration } from "@/components/moderation/AdminModeration";
 
 export const Route = createFileRoute("/_app/admin")({
   ssr: false,
@@ -127,6 +128,8 @@ function AdminPage() {
         generated any activity — watching, rating, commenting, or following. Imports
         don't emit activity, so a bulk TV Time import won't inflate it.
       </p>
+
+      <AdminModeration />
     </div>
   );
 }

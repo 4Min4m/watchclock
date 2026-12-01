@@ -11,6 +11,7 @@ import { seo } from "@/lib/seo";
 import { toast } from "sonner";
 import { StatsRow } from "@/components/profile/StatsRow";
 import { FollowButton } from "@/components/profile/FollowButton";
+import { ProfileSafetyActions } from "@/components/moderation/ProfileSafetyActions";
 import { FavoritesShelf } from "@/components/profile/FavoritesShelf";
 import { EditProfileModal } from "@/components/profile/EditProfileModal";
 import { FollowListModal } from "@/components/profile/FollowListModal";
@@ -154,7 +155,10 @@ function ProfilePage() {
                 </Button>
               </div>
             ) : (
-              <FollowButton viewerId={user?.id} targetId={p.id} className="mb-1" />
+              <div className="flex flex-wrap items-center gap-2">
+                <FollowButton viewerId={user?.id} targetId={p.id} className="mb-1" />
+                <ProfileSafetyActions viewerId={user?.id} targetId={p.id} username={p.username ?? "this user"} />
+              </div>
             )}
           </div>
 

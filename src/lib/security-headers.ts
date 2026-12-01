@@ -13,7 +13,10 @@ export const CSP_ENFORCE = false;
 const CSP_DIRECTIVES: Record<string, string[]> = {
   "default-src": ["'self'"],
   // TanStack Start hydration uses inline <script>; PostHog may load small helpers from its assets host.
-  "script-src": ["'self'", "'unsafe-inline'", "https://us-assets.i.posthog.com", "https://eu-assets.i.posthog.com"],
+  "script-src": ["'self'", "'unsafe-inline'", "https://us-assets.i.posthog.com", "https://eu-assets.i.posthog.com",
+                 "https://challenges.cloudflare.com"],
+  // Cloudflare Turnstile (sign-up CAPTCHA) renders in an iframe.
+  "frame-src": ["https://challenges.cloudflare.com"],
   "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
   "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
   // Posters (TMDB), preset avatars (data: SVG), Google/other https avatars.

@@ -123,3 +123,34 @@ test("security headers on pages (audit M3)", async ({ request }) => {
   const csp = h["content-security-policy"] ?? h["content-security-policy-report-only"];
   expect(csp).toContain("frame-ancestors 'none'");
 });
+
+test("moderation: block and report a profile, admin clears it and posts an announcement (audit M6)", async () => {
+  // A second user, created the way sign-up does (the trigger makes the profile).
+  sql(`insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-00000000e2e2', 'other-${Date.now()}@example.com', 'authenticated', 'authenticated')`);
+  sql(`update public.profiles set username = 'smoke_other', bio = 'Buy followers at example.com' where id = '00000000-0000-0000-0000-00000000e2e2'`);
+
+  await page.goto("/u/smoke_other");
+  page.once("dialog", (d) => d.accept()); // "Block @smoke_other?"
+  await page.getByRole("button", { name: "Block" }).click();
+  await expect(page.getByRole("button", { name: "Unblock" })).toBeVisible();
+  expect(sql(`select count(*) from public.user_blocks where blocker_id = ${me}`)).toBe("1");
+
+  await page.getByRole("button", { name: "Report" }).click();
+  await page.getByLabel("Spam or advertising").check();
+  await page.getByRole("button", { name: "Send report" }).click();
+  await expect(page.getByText("we'll take a look")).toBeVisible();
+  expect(sql(`select reason || '|' || status from public.content_reports where reporter_id = ${me}`)).toBe("spam|open");
+
+  // Make this user an admin; the queue shows the report and "Clear profile" removes the bio.
+  sql(`insert into public.platform_admins (user_id) select ${me} on conflict do nothing`);
+  await page.goto("/admin");
+  await expect(page.getByText("Buy followers at example.com")).toBeVisible();
+  await page.getByRole("button", { name: "Clear profile" }).click();
+  await expect(page.getByText("No open reports.")).toBeVisible();
+  expect(sql(`select coalesce(bio, '(null)') from public.profiles where id = '00000000-0000-0000-0000-00000000e2e2'`)).toBe("(null)");
+
+  await page.getByPlaceholder(/Shown to every user/).fill("Welcome to the WatchClock beta!");
+  await page.getByRole("button", { name: "Post to everyone" }).click();
+  await expect(page.getByText("Announcement posted")).toBeVisible();
+  expect(sql(`select metadata->>'text' from public.activities where is_global order by id desc limit 1`)).toBe("Welcome to the WatchClock beta!");
+});

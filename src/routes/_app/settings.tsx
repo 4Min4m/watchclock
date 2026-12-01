@@ -124,6 +124,7 @@ function SettingsPage() {
             NOTIFY_PREMIERES_SECRET and Resend with a verified domain — parked with audit H5).
             Re-enable by restoring <NotificationSettings />. */}
         <AnalyticsSetting />
+        <BlockedUsers />
         <DownloadMyData />
         <DangerZone />
       </motion.div>
@@ -295,6 +296,50 @@ function NotificationSettings() {
           onCheckedChange={toggle}
         />
       </div>
+    </section>
+  );
+}
+
+/** People you've blocked (audit M6), with unblock. */
+function BlockedUsers() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<Array<{ id: string; username: string | null }> | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from("user_blocks")
+      .select("blocked_id, profiles!user_blocks_blocked_id_fkey(username)")
+      .eq("blocker_id", user.id)
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (error) { toast.error(error.message); return; }
+        setRows((data ?? []).map((r) => ({
+          id: r.blocked_id as string,
+          username: (r.profiles as unknown as { username: string | null } | null)?.username ?? null,
+        })));
+      });
+  }, [user]);
+
+  async function unblock(id: string) {
+    const { error } = await supabase.from("user_blocks").delete().eq("blocker_id", user!.id).eq("blocked_id", id);
+    if (error) { toast.error(error.message); return; }
+    setRows((r) => (r ?? []).filter((x) => x.id !== id));
+    toast.success("Unblocked");
+  }
+
+  if (!rows || rows.length === 0) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6">
+      <h2 className="mb-4 text-base font-semibold">Blocked users</h2>
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={r.id} className="flex items-center justify-between text-sm">
+            <span>@{r.username ?? "unknown"}</span>
+            <Button variant="outline" size="sm" onClick={() => unblock(r.id)}>Unblock</Button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

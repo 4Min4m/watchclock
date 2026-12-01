@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CommentRow } from "@/lib/types";
 import { COMMENT_MAX_LENGTH, COMMENTS_PAGE_SIZE } from "@/lib/types";
 import { toast } from "sonner";
+import { ReportButton } from "@/components/moderation/ReportButton";
 
 export function CommentThread({ episodeId }: { episodeId: number }) {
   const { user } = useAuth();
@@ -128,10 +129,15 @@ export function CommentThread({ episodeId }: { episodeId: number }) {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     )}
+                    {!removed && user && user.id !== c.user_id && (
+                      <span className="ml-auto">
+                        <ReportButton targetType="episode_comment" targetId={c.id} />
+                      </span>
+                    )}
                   </div>
                   {removed ? (
                     <p className="text-sm italic text-muted-foreground">
-                      Comment removed by its author
+                      Comment removed
                     </p>
                   ) : (
                     <p className="whitespace-pre-wrap break-words text-sm text-foreground/90">

@@ -8,13 +8,13 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<{ error: string | null }>;
   /** alreadyRegistered: true means Supabase silently no-op'd the signup —
    *  this email already has a confirmed account (see the identities-array
    *  check below). Distinguishing this from a genuine new signup is what
    *  prevents the "ghost account" confusion of signing up with an email
    *  that's already tied to a Google-linked account. */
-  signUp: (email: string, password: string) => Promise<{ error: string | null; alreadyRegistered?: boolean }>;
+  signUp: (email: string, password: string, captchaToken?: string) => Promise<{ error: string | null; alreadyRegistered?: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -88,15 +88,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session,
     user: session?.user ?? null,
     loading,
-    signIn: async (email, password) => {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+    signIn: async (email, password, captchaToken) => {
+      const { error } = await supabase.auth.signInWithPassword({
+        email, password, options: captchaToken ? { captchaToken } : undefined,
+      });
       return { error: error?.message ?? null };
     },
-    signUp: async (email, password) => {
+    signUp: async (email, password, captchaToken) => {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: window.location.origin + "/dashboard" },
+        options: { emailRedirectTo: window.location.origin + "/dashboard", ...(captchaToken ? { captchaToken } : {}) },
       });
       if (error) return { error: error.message };
       // Supabase deliberately returns a fake "success" (no error) when the
