@@ -60,6 +60,7 @@ Users: 11. Database: 129 MB of the Free plan's 500 MB (2026-12-02).
 
 | File | Answers |
 |---|---|
+| `checks/weekly_health.sql` | Everything at once, ok/info/warn/alert per check. Runs every Monday via `.github/workflows/health.yml` (fails → email) |
 | `checks/deploy_state.sql` | Which `supabase/sql` files are live |
 | `checks/launch_audit.sql` | Size, users, imports, cron history, cron failures, OMDb gaps |
 | `checks/db_growth.sql` | Rows, MB and bytes per row per table; catalog and per-user sizes |
