@@ -788,7 +788,7 @@ async function runAirtimes(admin: SupabaseClient): Promise<Response> {
   const tally = { checked: 0, no_match: 0, stamped_episodes: 0, failed: 0, stopped_on_limit: false };
   for (const row of rows) {
     let tvmazeId: number | null = row.tvmaze_id;
-    let items: unknown[] = [];
+    let items: unknown[];
     try {
       if (tvmazeId === null) tvmazeId = await lookupTvmazeId(row.imdb_id, row.tvdb_id);
       let eps = tvmazeId === null ? null : await fetchTvmazeEpisodes(tvmazeId);

@@ -20,6 +20,12 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // react-hooks 7 adds React Compiler checks as errors. This app doesn't use the compiler, and
+      // what they flag today is mostly deliberate (SSR-safe "read browser state after mount"
+      // effects, shadcn/ui code), so they warn rather than fail.
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/purity": "warn",
       "no-restricted-imports": [
         "error",
         {
@@ -35,6 +41,12 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": "off",
     },
+  },
+  {
+    // TanStack Router file routes export `Route` beside local components by design; the router
+    // plugin handles their hot reload, so react-refresh 0.5's local-component check doesn't apply.
+    files: ["src/routes/**/*.{ts,tsx}"],
+    rules: { "react-refresh/only-export-components": "off" },
   },
   eslintPluginPrettier,
 );
