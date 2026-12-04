@@ -45,6 +45,7 @@ function listCsvEntries(zip: Uint8Array): Array<{ name: string; size: number }> 
   } catch (err) {
     throw new Error(
       `File is not a readable zip archive: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
     );
   }
   if (entries > MAX_ZIP_ENTRIES) {
