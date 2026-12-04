@@ -16,8 +16,19 @@ import { AppMockup } from "@/components/marketing/AppMockup";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 
+/**
+ * Runs in <head> before the landing page paints: a stored Supabase session (key
+ * "sb-<project>-auth-token", with a refresh token) means "signed in", so go straight to the
+ * dashboard — as before M9. An expired access token is fine: the app refreshes it, and the
+ * dashboard's own guard sends a dead session to /login. No session (crawlers, visitors): no-op.
+ */
+const SIGNED_IN_REDIRECT = `try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&/^sb-.+-auth-token$/.test(k)){var s=JSON.parse(localStorage.getItem(k)||"null");if(s&&s.refresh_token){location.replace("/dashboard");break}}}}catch(e){}`;
+
 export const Route = createFileRoute("/")({
   // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
+  // Signed-in users still land on the dashboard. The session lives in the browser's
+  // localStorage, which the server can't see, so beforeLoad only catches client-side
+  // navigation; a full page load is handled by SIGNED_IN_REDIRECT below, before first paint.
   beforeLoad: async () => {
     const {
       data: { session },
@@ -33,6 +44,7 @@ export const Route = createFileRoute("/")({
           "Migrate your entire TV Time library in one file, then track episodes, movies and premieres with a release calendar built to keep up.",
       },
     ],
+    scripts: [{ children: SIGNED_IN_REDIRECT }],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

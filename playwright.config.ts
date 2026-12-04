@@ -18,9 +18,13 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1",
+    // The production build, served like Vercel does (scripts/serve-build.mjs) — not `npm run dev`,
+    // which hides bundling-only bugs. E2E_DEV=1 uses the dev server for quick local iteration.
+    command: process.env.E2E_DEV
+      ? "npm run dev -- --host 127.0.0.1"
+      : "NITRO_PRESET=vercel npm run build && node scripts/serve-build.mjs",
     url: "http://127.0.0.1:8080/login",
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 300_000,
   },
 });
