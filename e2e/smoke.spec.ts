@@ -186,3 +186,37 @@ test("public pages are server-rendered for crawlers: title, profile, sitemap, ro
   expect(robots).toContain("Disallow: /settings");
   expect(robots).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
 });
+
+test("signed in: opening the site lands on the dashboard; signed out: the landing page", async ({ request }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/dashboard/);
+  const html = await (await request.get("/")).text(); // no session: what crawlers get
+  expect(html).toContain("Pick up exactly where you left off.");
+});
+
+test("no Content-Security-Policy violations on public and signed-in pages (audit M3)", async ({ browser }) => {
+  // The CSP is report-only, so a violation breaks nothing visibly — it shows up as a Sentry email.
+  // This catches it first. Calls to the local Supabase API are excluded: production's policy
+  // allows *.supabase.co, the local stack is 127.0.0.1.
+  const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "http://127.0.0.1:54321";
+  const collect = async (p: Page) =>
+    (await p.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).filter((v) => !v.includes(new URL(supabaseUrl).host));
+  const init = () => {
+    (window as unknown as { __csp: string[] }).__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      (window as unknown as { __csp: string[] }).__csp.push(`${location.pathname} ${e.violatedDirective} ${e.blockedURI}`));
+  };
+  const visitor = await browser.newPage();
+  await visitor.addInitScript(init);
+  for (const path of ["/", "/about", "/discover", "/login", "/terms"]) {
+    await visitor.goto(path, { waitUntil: "networkidle" });
+    expect(await collect(visitor), path).toEqual([]);
+  }
+  await visitor.close();
+
+  await page.addInitScript(init); // the signed-in user from the first test
+  for (const path of ["/dashboard", "/settings"]) {
+    await page.goto(path, { waitUntil: "networkidle" });
+    expect(await collect(page), path).toEqual([]);
+  }
+});

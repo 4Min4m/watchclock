@@ -63,8 +63,9 @@ end $$;
 revoke all on function public.check_rate_limit(uuid, text, integer, integer) from public, anon, authenticated;
 grant execute on function public.check_rate_limit(uuid, text, integer, integer) to service_role;
 
-create index if not exists rate_limit_hits_user_bucket_time_idx
-  on public.rate_limit_hits (user_id, bucket, created_at);
+-- (An index on rate_limit_hits (user_id, bucket, created_at) used to be created here; production
+-- already had the identical rate_limit_hits_lookup_idx, so 2026-12-04_drop_duplicate_indexes.sql
+-- drops it. Removed so re-running this file doesn't bring the duplicate back.)
 
 select json_build_object(
   'post_global_message', json_build_object(
