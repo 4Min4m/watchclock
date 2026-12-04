@@ -1,0 +1,70 @@
+# =================================================================================================
+# Weekly health check
+# =================================================================================================
+#
+# Every Monday this runs scripts/health-check.sh, which:
+#   * runs supabase/sql/checks/weekly_health.sql on the production database (READ-ONLY session):
+#     database size vs the 500 MB Free plan, cron jobs failing or stopped, background work
+#     stalled (enrichment, OMDb, recommendations, air times, trending), stuck/failed imports,
+#     stats drift, cleanup tables, open user reports, and usage numbers (sign-ups, active users);
+#   * checks that the daily "Database Backup" workflow succeeded in the last 48 hours;
+#   * checks that the site's home page and sitemap answer.
+#
+# HOW YOU HEAR ABOUT IT
+#   * Something needs attention (any check `warn` or `alert`) -> this run FAILS -> GitHub emails
+#     you "Run failed: Weekly health check". Open the run; the "Summary" tab lists what is wrong
+#     first, then every check.
+#   * Everything fine -> the run succeeds quietly. You can still open it to see the numbers.
+#   GitHub sends the email for a scheduled run to whoever last changed the `schedule:` line below
+#   (that is you once this file is merged). Make sure GitHub → Settings → Notifications →
+#   Actions has email on ("Only notify for failed workflows" is enough).
+#
+# RUN IT NOW
+#   GitHub → Actions → "Weekly health check" → Run workflow.
+#
+# SETTINGS
+#   * secret SUPABASE_DB_URL - already exists (the backup and CI use the same one).
+#   * SITE_URL below - change it when the custom domain arrives.
+#   * Thresholds (what counts as warn/alert) live in supabase/sql/checks/weekly_health.sql,
+#     in the `cfg` block at the top, each explained there.
+#
+# COST: about one minute of GitHub Actions per week (private repos get 2,000 free minutes/month).
+# =================================================================================================
+name: Weekly health check
+
+on:
+  schedule:
+    # Mondays 06:23 UTC (07:23 in Amsterdam in winter, 08:23 in summer). Not on the hour, because
+    # GitHub delays scheduled runs at busy times like :00. GitHub may still start it late.
+    - cron: "23 6 * * 1"
+  workflow_dispatch: {}
+
+# Read this repo's files and its workflow runs (for the backup check). Nothing else.
+permissions:
+  contents: read
+  actions: read
+
+# Never run two at once (e.g. a manual run during the scheduled one).
+concurrency:
+  group: health-check
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: https://watchclockapp.vercel.app
+    steps:
+      - uses: actions/checkout@v7
+
+      # The runner image ships a psql client; install one only if it ever stops doing so.
+      # (psql 16 talking to the Postgres 17 server is fine for plain SELECTs.)
+      - name: Make sure psql is available
+        run: command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+
+      - name: Run health check
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/health-check.sh
