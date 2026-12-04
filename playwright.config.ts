@@ -22,7 +22,7 @@ export default defineConfig({
     // which hides bundling-only bugs. E2E_DEV=1 uses the dev server for quick local iteration.
     command: process.env.E2E_DEV
       ? "npm run dev -- --host 127.0.0.1"
-      : "VERCEL=1 npm run build && node scripts/serve-build.mjs",
+      : "NITRO_PRESET=vercel npm run build && node scripts/serve-build.mjs",
     url: "http://127.0.0.1:8080/login",
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,

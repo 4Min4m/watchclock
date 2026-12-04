@@ -74,7 +74,7 @@ Users: 11. Database: 129 MB of the Free plan's 500 MB (2026-12-02).
   (this hid the zod fix for a round). E2E now runs on the production build; `E2E_DEV=1` uses dev.
 - **A local build without `VITE_SUPABASE_URL` is not representative:** `src/lib/supabase.ts`
   throws at load, and the bundler deletes everything after it. Pass dummy values when inspecting
-  bundles. To serve a production build locally: `VERCEL=1 npm run build` then
+  bundles. To serve a production build locally: `NITRO_PRESET=vercel npm run build` then
   `node scripts/serve-build.mjs`.
 - **Server rendering can't see the browser session** (localStorage). Anything "if signed in" on a
   server-rendered page must run in the browser (see the redirect script in `src/routes/index.tsx`).
@@ -84,4 +84,7 @@ Users: 11. Database: 129 MB of the Free plan's 500 MB (2026-12-02).
 - The dev server's `data-tsd-source` hydration warnings are dev-only (devtools), not bugs.
 - This container's Playwright browser differs from the project's version: run e2e locally with
   `launchOptions.executablePath` pointing at `/opt/pw-browsers/chromium-*/chrome-linux64/chrome`.
+- Build target comes from the environment: `VERCEL=1` works locally but on GitHub Actions the
+  runner is detected first and the build silently targets Cloudflare (`.output`). Use
+  `NITRO_PRESET=vercel` to force it.
 - `$?` after `$(npm -v)` inside the same `echo` reports `npm -v`, not the previous command.

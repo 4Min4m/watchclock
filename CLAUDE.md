@@ -58,7 +58,7 @@ Start every session by reading this file, then the newest `docs/handoff-*.md`.
 5. **Frontend handover:** `npm run build` (regenerates `src/routeTree.gen.ts`) →
    `npx tsc --noEmit` → `npm run build` again. Vercel strips types without checking them, so
    `tsc` is the only type gate. **Verify behaviour in the production build, not only `npm run
-   dev`**: `VERCEL=1 npm run build && node scripts/serve-build.mjs` (needs `VITE_SUPABASE_URL` /
+   dev`**: `NITRO_PRESET=vercel npm run build && node scripts/serve-build.mjs` (needs `VITE_SUPABASE_URL` /
    `VITE_SUPABASE_PUBLISHABLE_KEY`, dummy values are fine — without them `src/lib/supabase.ts`
    throws and the bundler drops the rest of the app). `package.json` `"sideEffects"` lists the
    only files kept for their side effects; a new side-effect-only import must be added there.

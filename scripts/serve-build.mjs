@@ -1,4 +1,4 @@
-// Serves the Vercel production build (.vercel/output, from `VERCEL=1 npm run build`) on
+// Serves the Vercel production build (.vercel/output, from `NITRO_PRESET=vercel npm run build`) on
 // 127.0.0.1:8080 for the e2e tests: static files from disk, everything else through the same
 // server function Vercel runs. Testing the production build (not `npm run dev`) catches what
 // only bundling changes — e.g. a side-effect import dropped by "sideEffects" (2026-12-04).
