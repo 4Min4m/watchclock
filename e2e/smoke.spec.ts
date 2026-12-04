@@ -191,7 +191,7 @@ test("signed in: opening the site lands on the dashboard; signed out: the landin
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard/);
   const html = await (await request.get("/")).text(); // no session: what crawlers get
-  expect(html).toContain("Pick up exactly where you left off.");
+  expect(html).toContain("One file. Your whole library, back."); // a landing-page heading
 });
 
 test("no Content-Security-Policy violations on public and signed-in pages (audit M3)", async ({ browser }) => {
