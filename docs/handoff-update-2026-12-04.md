@@ -6,7 +6,7 @@ per-item detail; this file is the state of play.
 ## 1. Where things stand
 
 Everything up to PR #13 is merged into `main` and deployed (SQL, edge functions, frontend).
-The last branch, **`claude/pensive-heisenberg-4seo1w`** (commit `6e1ed6c`), is waiting for this:
+The last branch, **`claude/pensive-heisenberg-4seo1w`** (CI green), is waiting for this:
 
 1. SQL editor: `supabase/sql/2026-12-04_drop_duplicate_indexes.sql` (drops 3 duplicate indexes;
    instant).
