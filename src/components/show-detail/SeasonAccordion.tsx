@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Season, Episode } from "@/lib/types";
 import { toast } from "sonner";
+import { track } from "@/lib/analytics";
 
 export function SeasonAccordion({
   season,
@@ -44,6 +45,7 @@ export function SeasonAccordion({
       return { count: data as number, wasUndo: allAiredWatched };
     },
     onSuccess: ({ count, wasUndo }) => {
+      if (!wasUndo && count > 0) track("season_marked_watched", { episodes: count });
       toast.success(
         wasUndo
           ? `Removed ${count} episodes from history`

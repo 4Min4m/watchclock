@@ -165,6 +165,9 @@ jobs:
           eval "$(supabase status -o env)"
           echo "VITE_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
           echo "VITE_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
+          # Turns product analytics on in the build. Not a real key: the e2e test answers every
+          # PostHog request itself and checks what would have been sent.
+          echo "VITE_POSTHOG_KEY=phc_e2e_dummy_key" >> "$GITHUB_ENV"
 
       - run: npx playwright install --with-deps chromium
 

@@ -192,17 +192,19 @@ function ShowDetail() {
           .eq("user_id", user.id)
           .eq("episode_id", ep.id);
         if (error) throw error;
-      } else {
-        const { error } = await supabase.from("user_watch_history").insert({
-          user_id: user.id,
-          episode_id: ep.id,
-          watched_at: new Date().toISOString(),
-          source: "manual",
-        });
-        if (error) throw error;
+        return "unwatched" as const;
       }
+      const { error } = await supabase.from("user_watch_history").insert({
+        user_id: user.id,
+        episode_id: ep.id,
+        watched_at: new Date().toISOString(),
+        source: "manual",
+      });
+      if (error) throw error;
+      return "watched" as const;
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result === "watched") track("episode_watched", { source: "show_page" });
       qc.invalidateQueries({ queryKey: ["watched", id] });
       qc.invalidateQueries({ queryKey: ["up-next"] });
       qc.invalidateQueries({ queryKey: ["library"] });

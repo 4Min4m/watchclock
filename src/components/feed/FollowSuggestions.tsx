@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { resolveAvatar } from "@/lib/avatars";
 import type { FollowSuggestion } from "@/lib/types";
 import { toast } from "sonner";
+import { track } from "@/lib/analytics";
 
 export function FollowSuggestions() {
   const { user } = useAuth();
@@ -31,6 +32,7 @@ export function FollowSuggestions() {
       if (error) throw error;
     },
     onSuccess: () => {
+      track("user_followed", { source: "suggestions" });
       toast.success("Following");
       // Refetch removes them from suggestions and their activity appears in
       // the feed — an immediately visible payoff for the click.

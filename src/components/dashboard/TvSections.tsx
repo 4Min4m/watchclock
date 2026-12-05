@@ -14,6 +14,7 @@ import { DismissibleTip } from "@/components/layout/DismissibleTip";
 import type { UpNextRow } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 import { toast } from "sonner";
+import { track } from "@/lib/analytics";
 
 const UP_NEXT_COLLAPSED = 6;
 const TV_RECENT = 10;
@@ -198,6 +199,7 @@ function UpNextCard({ item, index }: { item: UpNextRow; index: number }) {
       if (error) throw error;
     },
     onSuccess: () => {
+      track("episode_watched", { source: "up_next" });
       toast.success(`Logged ${item.show_name} ${epCode}`);
       qc.invalidateQueries({ queryKey: ["up-next"] });
       qc.invalidateQueries({ queryKey: ["recent-tv"] });

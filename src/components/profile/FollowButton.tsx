@@ -3,6 +3,7 @@ import { Loader2, UserMinus, UserPlus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { track } from "@/lib/analytics";
 
 function useIsFollowing(viewerId?: string, targetId?: string, initialData?: boolean) {
   return useQuery({
@@ -56,6 +57,7 @@ export function FollowButton({
       }
     },
     onSuccess: () => {
+      if (!following) track("user_followed", { source: "profile" });
       // Seed the query cache directly rather than just invalidating — if
       // this button started from `initialFollowing` (no query ever ran),
       // an invalidate alone wouldn't have anything to refetch into `following`.

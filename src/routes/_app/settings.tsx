@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
-import { analyticsAvailable, denyAnalytics, grantAnalytics } from "@/lib/analytics";
+import { analyticsAvailable, denyAnalytics, grantAnalytics, track } from "@/lib/analytics";
 import { getConsent } from "@/lib/consent";
 import { TmdbAttribution } from "@/components/brand/TmdbAttribution";
 
@@ -458,6 +458,7 @@ function DangerZone() {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? "Failed to delete account");
 
+      track("account_deleted", {}, { now: true });
       toast.success("Your account has been deleted");
       // signOut fires SIGNED_OUT → the listener in auth.tsx hard-redirects to
       // "/" and flushes the React Query cache.

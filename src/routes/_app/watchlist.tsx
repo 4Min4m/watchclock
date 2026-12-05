@@ -22,6 +22,7 @@ import { fetchMovieCollection } from "@/lib/movieCollection";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
 import { ModeToggle } from "@/components/layout/ModeToggle";
+import { track } from "@/lib/analytics";
 
 const appRoute = getRouteApi("/_app");
 
@@ -494,6 +495,7 @@ function MovieLibrary() {
       if (error) throw error;
     },
     onSuccess: () => {
+      track("movie_watched", { source: "collection" });
       toast.success("Watch logged");
       qc.invalidateQueries({ queryKey: ["movie-collection"] });
       qc.invalidateQueries({ queryKey: ["user-stats"] });

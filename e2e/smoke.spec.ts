@@ -1,8 +1,9 @@
 // Main user flows against a real (local) Supabase: sign up, Browse, show page, mark watched,
 // library status, TV Time import. One user, run in order.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { zipSync, strToU8 } from "fflate";
+import { gunzipSync } from "node:zlib";
 
 const DB_URL = process.env.DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const sql = (q: string) =>
@@ -14,11 +15,69 @@ const me = `(select id from auth.users where email = '${email}')`;
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
+
+// Product analytics (src/lib/analytics.ts). CI builds with a dummy VITE_POSTHOG_KEY; this user
+// chose "Allow" in the consent banner. Every request to PostHog is answered here, so nothing
+// leaves the runner, and we keep what would have been sent: event names and the raw text.
+//  - Routes are set on the browser CONTEXT: page-level routes miss PostHog's keepalive requests
+//    after the first page load.
+//  - PostHog drops events from browsers that look automated (HeadlessChrome user agent,
+//    navigator.webdriver), so the test browser presents itself as a normal Chrome.
+//  - Answers carry CORS headers, like the real PostHog, or the browser rejects them.
+const sent: { events: string[]; raw: string[] } = { events: [], raw: [] };
+const HUMAN_UA =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+};
+function decodePosthog(body: Buffer | null): unknown[] {
+  if (!body?.length) return [];
+  let text: string;
+  if (body[0] === 0x1f && body[1] === 0x8b) text = gunzipSync(body).toString("utf8"); // gzip
+  else {
+    text = body.toString("utf8");
+    if (text.startsWith("data=")) text = Buffer.from(decodeURIComponent(text.slice(5)), "base64").toString("utf8");
+  }
+  sent.raw.push(text);
+  const json = JSON.parse(text) as unknown;
+  if (Array.isArray(json)) return json;
+  const batch = (json as { batch?: unknown[] }).batch;
+  return batch ?? [json];
+}
+/** Wait until PostHog was sent this event (it batches every few seconds). */
+async function expectEvent(name: string) {
+  await expect.poll(() => sent.events, { message: `analytics event ${name}` }).toContain(name);
+}
+async function humanContext(browser: Browser, consent: "granted" | null) {
+  const context = await browser.newContext({ userAgent: HUMAN_UA });
+  await context.addInitScript((c) => {
+    if (c) localStorage.setItem("wc-analytics-consent", c);
+    Object.defineProperty(navigator, "webdriver", { get: () => false });
+    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
+  }, consent);
+  return context;
+}
+
+let context: BrowserContext;
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage();
+  context = await humanContext(browser, "granted");
+  await context.route(/\.posthog\.com\//, async (route) => {
+    try {
+      for (const e of decodePosthog(route.request().postDataBuffer())) {
+        const name = (e as { event?: string }).event;
+        if (name) sent.events.push(name);
+      }
+    } catch {
+      // config/flags requests and scripts: nothing to record
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"status":1}', headers: CORS });
+  });
+  page = await context.newPage();
 });
 test.afterAll(async () => {
-  await page.close();
+  await context.close();
 });
 
 test("sign up, confirm email, sign in", async () => {
@@ -37,6 +96,7 @@ test("sign up, confirm email, sign in", async () => {
   await page.locator("#password").fill(password);
   await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard/);
+  await expectEvent("sign_up_completed");
 });
 
 test("Browse finds a catalog title and opens its page", async () => {
@@ -58,6 +118,8 @@ test("add to library and mark a season watched", async () => {
   await expect
     .poll(() => sql(`select stat_episodes || '/' || stat_minutes from public.profiles where id = ${me}`))
     .toBe("3/90");
+  await expectEvent("watchlist_item_added");
+  await expectEvent("season_marked_watched");
 });
 
 test("library status change shows in the library", async () => {
@@ -94,6 +156,29 @@ test("TV Time import runs to completion", async () => {
   expect(sql(`select s.type || '|' || s.name from public.user_movie_watches w join public.shows s on s.id = w.show_id
               where w.user_id = ${me}`)).toBe("movie|Smoke Test Movie (2019)");
   expect(sql(`select stat_movies from public.profiles where id = ${me}`)).toBe("1");
+  await expectEvent("import_started");
+  await expectEvent("import_completed");
+});
+
+test("analytics: events reach PostHog only after consent, without personal data", async ({ browser }) => {
+  // Everything this user did was sent as a short list of named events...
+  expect(sent.events).toEqual(expect.arrayContaining(["$pageview", "$identify"]));
+  // ...and nothing sent contains their email address.
+  expect(sent.raw.join("\n")).not.toContain(email);
+
+  // A visitor who hasn't chosen yet sees the banner and sends nothing at all.
+  const visitorContext = await humanContext(browser, null);
+  let visitorRequests = 0;
+  await visitorContext.route(/\.posthog\.com\//, async (route) => {
+    visitorRequests += 1;
+    await route.fulfill({ status: 200, body: "{}", headers: CORS });
+  });
+  const visitor = await visitorContext.newPage();
+  await visitor.goto("/", { waitUntil: "networkidle" });
+  await expect(visitor.getByRole("dialog", { name: "Analytics consent" })).toBeVisible();
+  await visitor.waitForTimeout(4000); // longer than PostHog's batch interval
+  expect(visitorRequests).toBe(0);
+  await visitorContext.close();
 });
 
 test("Settings: download my data", async () => {
