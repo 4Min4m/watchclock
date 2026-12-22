@@ -120,6 +120,7 @@ function ImportPage() {
       qc.invalidateQueries({ queryKey: ["user-stats"] });   // ← stats changed too
     } else if (j.status === "failed") {
       setStatus("failed");
+      track("import_failed", { stage: "processing" });
       toast.error(j.error_message ?? "Import failed");
     }
   }, [job.data?.status]);   // only re-run when the STATUS changes
@@ -152,7 +153,9 @@ function ImportPage() {
       }
       setJobId(body.jobId);
       setStatus("processing");
+      track("import_started", { file_mb: Math.round((file.size / 1024 / 1024) * 10) / 10 });
     } catch (e) {
+      track("import_failed", { stage: "upload" });
       setStatus("failed");
       toast.error((e as Error).message);
     }

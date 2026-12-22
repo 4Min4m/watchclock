@@ -11,6 +11,7 @@ import { WATCHLIST_STATUS_LABEL } from "@/lib/types";
 import { toast } from "sonner";
 import { RatingControl } from "./RatingControl";
 import { CastRow } from "./CastRow";
+import { track } from "@/lib/analytics";
 
 export function MovieDetail({
   show,
@@ -94,6 +95,7 @@ export function MovieDetail({
       return data.id as number;
     },
     onSuccess: (watchId) => {
+      track("movie_watched", { source: "movie_page" });
       toast.success("Watch logged", {
         action: { label: "Undo", onClick: () => removeWatch.mutate(watchId) },
       });

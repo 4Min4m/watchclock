@@ -7,6 +7,7 @@ import { PosterImage } from "@/components/media/PosterImage";
 import type { CalendarEpisode } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 import { toast } from "sonner";
+import { track } from "@/lib/analytics";
 
 /**
  * Agenda item. The row is a <div>; the poster + text is the only link, and the
@@ -43,6 +44,7 @@ export function CalendarEpisodeCard({ episode: ep }: { episode: CalendarEpisode 
       }
     },
     onSuccess: () => {
+      if (!ep.is_watched) track("episode_watched", { source: "calendar" });
       toast.success(
         ep.is_watched ? `Removed ${ep.show_name} ${epCode}` : `Logged ${ep.show_name} ${epCode}`,
       );

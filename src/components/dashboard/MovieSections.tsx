@@ -12,6 +12,7 @@ import type { MovieCollectionItem, Show } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 import { fetchMovieCollection } from "@/lib/movieCollection";
 import { toast } from "sonner";
+import { track } from "@/lib/analytics";
 
 const MOVIE_WATCH_NEXT = 6;
 const MOVIE_RECENT = 10;
@@ -162,6 +163,7 @@ function MovieWatchNextCard({ item, index }: { item: MovieCollectionItem; index:
       return data.id as number;
     },
     onSuccess: (watchId) => {
+      track("movie_watched", { source: "dashboard" });
       toast.success(`Logged ${item.show_name}`, {
         action: { label: "Undo", onClick: () => removeWatch.mutate(watchId) },
       });
