@@ -1,18 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Flag, Megaphone, UserX } from "lucide-react";
+import { Flag, UserX } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
-/** Admin tools (audit M6). Every RPC re-checks platform_admins server-side; this is only the UI. */
+/** Moderation tools (audit M6): reports and suspensions. Every RPC re-checks platform_admins
+ *  server-side; this is only the UI. Announcements moved to components/admin/Announcements. */
 export function AdminModeration() {
   return (
-    <div className="mt-10 space-y-6">
-      <Announcement />
+    <div className="space-y-6">
       <ReportQueue />
       <Suspension />
     </div>
@@ -28,39 +27,6 @@ function Panel({ icon, title, children }: { icon: React.ReactNode; title: string
       </h2>
       {children}
     </section>
-  );
-}
-
-function Announcement() {
-  const [text, setText] = useState("");
-  const qc = useQueryClient();
-  const post = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.rpc("post_global_message", { p_text: text.trim() });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      setText("");
-      toast.success("Announcement posted to everyone's feed");
-      qc.invalidateQueries({ queryKey: ["feed"] });
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-  return (
-    <Panel icon={<Megaphone className="h-4 w-4" />} title="Post an announcement">
-      <Textarea
-        value={text}
-        maxLength={500}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="Shown to every user at the top of their feed, from the WatchClock account."
-      />
-      <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-        <span>{text.trim().length} / 500</span>
-        <Button disabled={!text.trim() || post.isPending} onClick={() => post.mutate()}>
-          {post.isPending ? "Posting…" : "Post to everyone"}
-        </Button>
-      </div>
-    </Panel>
   );
 }
 

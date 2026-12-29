@@ -1,13 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Download, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronRight, Download, Loader2, Shield, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
+import { useIsAdmin } from "@/lib/admin";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
@@ -67,6 +68,7 @@ function SettingsPage() {
         title="Settings"
         subtitle="Manage your profile and preferences."
       />
+      <AdminLink />
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -533,5 +535,21 @@ function DangerZone() {
         </div>
       )}
     </section>
+  );
+}
+/** Admins only: the way into /admin on phones, where the sidebar's Admin link isn't shown. */
+function AdminLink() {
+  const { isAdmin } = useIsAdmin();
+  if (!isAdmin) return null;
+  return (
+    <Link
+      to="/admin"
+      className="mb-6 flex items-center gap-3 rounded-2xl border border-primary/40 bg-primary/[0.04] p-4 text-sm transition-colors hover:border-primary"
+    >
+      <Shield className="h-4 w-4 text-primary" />
+      <span className="font-medium">Admin</span>
+      <span className="text-muted-foreground">Dashboard, announcements, moderation</span>
+      <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+    </Link>
   );
 }
