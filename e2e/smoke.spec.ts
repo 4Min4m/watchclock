@@ -209,7 +209,7 @@ test("security headers on pages (audit M3)", async ({ request }) => {
   expect(csp).toContain("frame-ancestors 'none'");
 });
 
-test("moderation: block and report a profile, admin clears it and posts an announcement (audit M6)", async () => {
+test("moderation and admin: block and report a profile, admin clears it, sees the dashboard, posts and deletes an announcement", async () => {
   // A second user, created the way sign-up does (the trigger makes the profile).
   sql(`insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-00000000e2e2', 'other-${Date.now()}@example.com', 'authenticated', 'authenticated') on conflict (id) do nothing`);
   sql(`update public.profiles set username = 'smoke_other', bio = 'Buy followers at example.com' where id = '00000000-0000-0000-0000-00000000e2e2'`);
@@ -228,16 +228,30 @@ test("moderation: block and report a profile, admin clears it and posts an annou
 
   // Make this user an admin; the queue shows the report and "Clear profile" removes the bio.
   sql(`insert into public.platform_admins (user_id) select ${me} on conflict do nothing`);
-  await page.goto("/admin");
+  await page.goto("/admin?tab=moderation");
   await expect(page.getByText("Buy followers at example.com")).toBeVisible();
   await page.getByRole("button", { name: "Clear profile" }).click();
   await expect(page.getByText("No open reports.")).toBeVisible();
   expect(sql(`select coalesce(bio, '(null)') from public.profiles where id = '00000000-0000-0000-0000-00000000e2e2'`)).toBe("(null)");
 
-  await page.getByPlaceholder(/Shown to every user/).fill("Welcome to the WatchClock beta!");
+  // Overview: the dashboard RPC answers for an admin (2026-12-29_admin_dashboard.sql).
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.getByText("New this week")).toBeVisible();
+  await expect(page.getByText("Most watched this week")).toBeVisible();
+
+  // Announcements: write, preview, confirm, post; then delete it again.
+  await page.getByRole("tab", { name: "Announcements" }).click();
+  await page.getByPlaceholder(/What's new/).fill("Welcome to the WatchClock beta!");
+  await expect(page.getByText("Preview")).toBeVisible();
   await page.getByRole("button", { name: "Post to everyone" }).click();
-  await expect(page.getByText("Announcement posted")).toBeVisible();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Post", exact: true }).click();
+  await expect(page.getByText("Posted to everyone's feed")).toBeVisible();
   expect(sql(`select metadata->>'text' from public.activities where is_global order by id desc limit 1`)).toBe("Welcome to the WatchClock beta!");
+  const before = Number(sql(`select count(*) from public.activities where kind = 'posted_global'`));
+  await page.getByRole("button", { name: "Delete announcement" }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Announcement deleted")).toBeVisible();
+  expect(Number(sql(`select count(*) from public.activities where kind = 'posted_global'`))).toBe(before - 1);
 });
 
 test("public pages are server-rendered for crawlers: title, profile, sitemap, robots (audit M9)", async ({ request }) => {

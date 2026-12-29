@@ -11,6 +11,7 @@ import { TmdbAttributionCompact } from "@/components/brand/TmdbAttribution";
 import { Logo } from "@/components/brand/Logo";
 import { useOpenSearch } from "@/components/layout/search-context";
 import { useOwnProfile } from "@/components/profile/hooks";
+import { useIsAdmin } from "@/lib/admin";
 
 /**
  * Navigation: five primary destinations plus two secondary (Import, Settings).
@@ -69,7 +70,11 @@ export function Sidebar() {
   );
 }
 
+const ADMIN: NavItem = { to: "/admin", label: "Admin", icon: Settings };
+
 function DesktopRail({ pathname }: { pathname: string }) {
+  // Only admins see the link; the page and its RPCs check again.
+  const { isAdmin } = useIsAdmin();
   return (
     <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 flex-col border-r border-border bg-background px-[14px] py-5 md:flex">
       {/* Wordmark */}
@@ -92,6 +97,7 @@ function DesktopRail({ pathname }: { pathname: string }) {
         {SECONDARY.map((item) => (
           <SecondaryRow key={item.to} item={item} active={isActive(pathname, item)} />
         ))}
+        {isAdmin && <SecondaryRow item={ADMIN} active={isActive(pathname, ADMIN)} />}
       </nav>
 
       <div className="mt-auto space-y-3">
