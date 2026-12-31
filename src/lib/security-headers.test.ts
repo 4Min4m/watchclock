@@ -28,6 +28,15 @@ test("CSP allows what the app loads", () => {
   }
 });
 
+test("CSP allows Google's sign-in button (script, iframe, style, calls)", () => {
+  const csp = buildCsp(null);
+  const dir = (name: string) => csp.split("; ").find((d) => d.startsWith(name + " ")) ?? "";
+  assert.ok(dir("script-src").includes("https://accounts.google.com/gsi/client"));
+  assert.ok(dir("frame-src").includes("https://accounts.google.com/gsi/"));
+  assert.ok(dir("style-src").includes("https://accounts.google.com/gsi/style"));
+  assert.ok(dir("connect-src").includes("https://accounts.google.com/gsi/"));
+});
+
 test("withSecurityHeaders keeps body, status and the app's own headers", async () => {
   const res = withSecurityHeaders(
     new Response("<html>hi</html>", { status: 201, headers: { "content-type": "text/html", "X-Frame-Options": "SAMEORIGIN" } }),
