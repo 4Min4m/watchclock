@@ -33,3 +33,36 @@
 1. **SQL:** run `supabase/sql/2026-12-29_admin_dashboard.sql` whole in the SQL editor. The last
    row should show `false` for all three `_anon` values.
 2. **Frontend:** squash-merge the branch. (No edge functions or cron changes.)
+
+---
+
+# Update — 2026-12-31: Google's own sign-in button
+
+**Why:** the redirect flow made Google say "to continue to rfjqxqpxaaiqchaqxmhp.supabase.co".
+That address is not secret (it's in the public JS bundle; RLS protects the data), but it looks
+untrustworthy.
+
+**What:** `src/components/auth/GoogleSignInButton.tsx`.
+- With `VITE_GOOGLE_CLIENT_ID` set, the login page shows Google's own button (Google Identity
+  Services, popup). The ID token goes to `supabase.auth.signInWithIdToken()` with a nonce: SHA-256
+  to Google, raw to Supabase. Google's popup names the site, not Supabase.
+- Unset, or if Google's script doesn't load within 8 s (ad blockers, filtered networks), the old
+  redirect button is used. So the merge is safe before any settings change.
+- CSP allows `accounts.google.com/gsi/` (script, frame, style, connect).
+- Tests: `src/lib/google-nonce.test.ts` and a CSP test.
+
+**Verified:** in the production build, with Google's script and Supabase replaced by stand-ins
+(this environment can't reach Google). Checked: the nonce matches, the token reaches Supabase as
+`grant_type=id_token`, the redirect breadcrumb is honoured, the fallback works when the script is
+blocked, and there are no CSP reports.
+**Not verified:** the real Google popup and its wording. Check after deploy.
+
+**Settings (owner):**
+1. Google Cloud Console → APIs & Services → Credentials → the OAuth 2.0 Client ID Supabase uses →
+   Authorized JavaScript origins: add `https://watchclockapp.vercel.app`. Keep the existing
+   redirect URI; the fallback still uses it.
+2. Supabase → Authentication → Sign In / Providers → Google: the same client ID must be in its
+   Client IDs. Leave "Skip nonce checks" off.
+3. Vercel → Environment Variables: `VITE_GOOGLE_CLIENT_ID` = that client ID (public, not a
+   secret), then redeploy.
+4. Optional: Google Cloud → OAuth consent screen / Branding: app name "WatchClock", logo, support email.

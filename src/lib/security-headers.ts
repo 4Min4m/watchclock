@@ -14,10 +14,10 @@ const CSP_DIRECTIVES: Record<string, string[]> = {
   "default-src": ["'self'"],
   // TanStack Start hydration uses inline <script>; PostHog may load small helpers from its assets host.
   "script-src": ["'self'", "'unsafe-inline'", "https://us-assets.i.posthog.com", "https://eu-assets.i.posthog.com",
-                 "https://challenges.cloudflare.com"],
-  // Cloudflare Turnstile (sign-up CAPTCHA) renders in an iframe.
-  "frame-src": ["https://challenges.cloudflare.com"],
-  "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+                 "https://challenges.cloudflare.com", "https://accounts.google.com/gsi/client"],
+  // Cloudflare Turnstile (sign-up CAPTCHA) and Google's "Continue with Google" button render in iframes.
+  "frame-src": ["https://challenges.cloudflare.com", "https://accounts.google.com/gsi/"],
+  "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://accounts.google.com/gsi/style"],
   "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
   // Posters (TMDB), preset avatars (data: SVG), Google/other https avatars.
   "img-src": ["'self'", "data:", "blob:", "https:"],
@@ -27,6 +27,8 @@ const CSP_DIRECTIVES: Record<string, string[]> = {
     "https://*.ingest.sentry.io", "https://*.ingest.us.sentry.io", "https://*.ingest.de.sentry.io",
     "https://us.i.posthog.com", "https://eu.i.posthog.com",
     "https://us-assets.i.posthog.com", "https://eu-assets.i.posthog.com",
+    // Google Identity Services (components/auth/GoogleSignInButton.tsx)
+    "https://accounts.google.com/gsi/",
   ],
   // blob: — Sentry Session Replay compresses recordings in a worker made from a blob: URL.
   "worker-src": ["'self'", "blob:"],
