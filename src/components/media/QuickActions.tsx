@@ -8,9 +8,10 @@ import { supabase } from "@/lib/supabase";
 
 interface Marked { type: "tv" | "movie"; count: number; marked_at: string; previous_status: string | null }
 
-/** Lists that leave out library titles. Refetched on the next visit, so a card doesn't vanish under your thumb. */
+/** Everything listed on Browse. Refetched on the next visit, so cards don't vanish or move under your thumb. */
 const BROWSE_KEYS = new Set<unknown>([
   "browse-catalog", "library-show-ids", "personal-recs", "movie-picks", "tmdb-trending",
+  "popular-fallback", "newest-movies",
 ]);
 
 /**

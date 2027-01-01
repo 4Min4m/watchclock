@@ -167,10 +167,13 @@ test("library status change shows in the library", async () => {
 test("Browse cards: save and mark watched without opening the title, and undo", async () => {
   sql(`insert into public.shows (name, type, tmdb_id, status, needs_enrichment, poster_path) values ('Quick Tick Show', 'tv', 999777, 'Ended', false, '/x.jpg') on conflict do nothing`);
   const id = sql(`select id from public.shows where tmdb_id = 999777`);
-  sql(`insert into public.episodes (show_id, season_number, episode_number, air_date) select ${id}, 1, g, '2020-01-01' from generate_series(1, 4) g`);
+  sql(`insert into public.episodes (show_id, season_number, episode_number, air_date) select ${id}, 1, g, '2020-01-01' from generate_series(1, 4) g on conflict do nothing`);
   const status = () => sql(`select coalesce(max(status::text), 'none') from public.watchlist_items where user_id = ${me} and show_id = ${id}`);
   await page.goto("/shows");
+  // Browse hides library titles whenever it loads, so let the filter finish before saving.
+  const filtered = page.waitForResponse((r) => r.url().includes("browse_catalog") && !!r.request().postData()?.includes("Quick Tick"));
   await page.getByPlaceholder("Filter these shows…").fill("Quick Tick");
+  await filtered;
 
   const save = page.getByRole("button", { name: "Save Quick Tick Show to watchlist" });
   await save.click();
