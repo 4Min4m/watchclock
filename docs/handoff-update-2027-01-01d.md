@@ -12,6 +12,10 @@ Follows `handoff-update-2027-01-01c.md` (live since #21).
   also returns the caller's own messages. 5 messages per user per hour. Test `16_user_feedback.sql`.
 - **Privacy:** says what a message stores.
 
+- **Navigation fix (follow-up):** phones had no link to Settings, Profile, Import, Sign out or Admin.
+  `AppHeader` now has a phone top bar with an account menu, which also holds "Report a problem"; on
+  desktop it is in the sidebar.
+
 ## Deploy order
 1. SQL: `supabase/sql/2027-01-01_user_feedback.sql` (before merging: the page and the weekly health
    check both read the new table).

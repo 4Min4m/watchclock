@@ -18,6 +18,7 @@ function or cron changes.
   and Google; who can see what; blocks/reports; which events PostHog gets; OMDb.
 
 ## Open
-- Privacy names "our email delivery provider": fill in the real one (custom SMTP is set).
+- Account emails go through the project's Gmail account (custom SMTP, set up 2027-01-01). Gmail has a
+  daily cap; move to an own domain with Resend when sign-ups grow, and update Privacy then.
 - GDPR expects the controller's name in the policy; it gives only the project and an email address.
 - Owner: the name in Supabase's auth email templates/sender and on Google's consent screen.

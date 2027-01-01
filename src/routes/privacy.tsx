@@ -157,16 +157,13 @@ function PrivacyPage() {
                 handles sign-in.
               </li>
               <li>
-                <strong className="text-foreground">Our email delivery provider</strong> — receives
-                your email address to deliver account emails (confirmation, password reset).
-              </li>
-              <li>
                 <strong className="text-foreground">Vercel</strong> — hosts and serves the
                 application.
               </li>
               <li>
                 <strong className="text-foreground">Google</strong> — provides sign-in, if
-                you choose that option. Your browser also loads our fonts, the Google button on the
+                you choose that option, and delivers our account emails (confirmation, password
+                reset) through Gmail, so it receives your email address. Your browser also loads our fonts, the Google button on the
                 sign-in page and Google profile pictures from Google, which therefore sees your IP
                 address.
               </li>
