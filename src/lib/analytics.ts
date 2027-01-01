@@ -101,12 +101,14 @@ export interface AnalyticsEvents {
   episode_watched: { source: "show_page" | "up_next" | "calendar" };
   /** "Mark N watched" on a season (show page): N episodes logged at once. */
   season_marked_watched: { episodes: number };
-    /** One movie watch logged. */
-  movie_watched: { source: "movie_page" | "dashboard" | "collection" };
+  /** The tick on a Browse card: every aired episode of a show logged at once. */
+  show_marked_watched: { episodes: number };
+  /** One movie watch logged. */
+  movie_watched: { source: "movie_page" | "dashboard" | "collection" | "browse_card" | "recommendation_card" };
 
   /** Title added to the watchlist, or its status changed on the show page. */
   watchlist_item_added: {
-    source: "show_detail" | "recommendation_card" | "feed_quick_add";
+    source: "show_detail" | "recommendation_card" | "browse_card" | "feed_quick_add";
     status: string;
   };
   /** Star rating given to a title. */

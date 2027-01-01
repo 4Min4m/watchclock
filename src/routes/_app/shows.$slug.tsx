@@ -392,17 +392,17 @@ function ShowDetail() {
         )}
       </div>
 
-      <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+      <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-8 md:px-10 md:pt-24">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="grid gap-8 md:grid-cols-[280px_1fr]"
+          className="grid gap-5 md:grid-cols-[280px_1fr] md:gap-8"
         >
           <PosterImage
             path={show.poster_path}
             alt={show.name}
-            className="aspect-[2/3] w-full max-w-[280px] rounded-2xl border border-border-strong"
+            className="aspect-[2/3] w-32 rounded-2xl md:w-full md:max-w-[280px] border border-border-strong"
           />
           <div className="min-w-0">
             {show.genres && show.genres.length > 0 && (
@@ -446,41 +446,7 @@ function ShowDetail() {
                 <span>· Metacritic {show.external_ratings.metacritic}</span>
               )}
             </div>
-            {show.created_by && show.created_by.length > 0 && (
-              <div className="mt-1 text-xs text-muted-foreground">
-                Created by {show.created_by.join(", ")}
-              </div>
-            )}
-            {show.awards_summary && (
-              <div className="mt-1 text-xs text-muted-foreground">{show.awards_summary}</div>
-            )}
-            {show.overview && (
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
-                {show.overview}
-              </p>
-            )}
-            {show.cast_members && show.cast_members.length > 0 && (
-              <div className="mt-6">
-                <CastRow cast={show.cast_members} />
-              </div>
-            )}
-
-            <div className="mt-6 max-w-md">
-              <div className="mb-2 flex items-center justify-between text-[12.5px]">
-                <span className="text-muted-foreground">Overall progress</span>
-                <span className="font-mono-labels text-faint-foreground">
-                  {watchedEps}/{totalEps} · {overallPct}%
-                </span>
-              </div>
-              <div className="h-[3px] w-full overflow-hidden rounded-full bg-progress-track">
-                <div
-                  className="h-full rounded-full bg-progress-fill transition-[width] duration-300"
-                  style={{ width: `${overallPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex flex-wrap gap-2">
+            <div className="mb-5 mt-5 flex flex-wrap gap-2">
               {currentStatus ? (
                 // In the library: one menu with every status (same set as the
                 // Library page) plus remove.
@@ -555,6 +521,40 @@ function ShowDetail() {
                   <Star className={`h-4 w-4 ${favQ.data ? "fill-current" : ""}`} />
                 )}
               </button>
+            </div>
+
+            {show.created_by && show.created_by.length > 0 && (
+              <div className="mt-1 text-xs text-muted-foreground">
+                Created by {show.created_by.join(", ")}
+              </div>
+            )}
+            {show.awards_summary && (
+              <div className="mt-1 text-xs text-muted-foreground">{show.awards_summary}</div>
+            )}
+            {show.overview && (
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
+                {show.overview}
+              </p>
+            )}
+            {show.cast_members && show.cast_members.length > 0 && (
+              <div className="mt-6">
+                <CastRow cast={show.cast_members} />
+              </div>
+            )}
+
+            <div className="mt-6 max-w-md">
+              <div className="mb-2 flex items-center justify-between text-[12.5px]">
+                <span className="text-muted-foreground">Overall progress</span>
+                <span className="font-mono-labels text-faint-foreground">
+                  {watchedEps}/{totalEps} · {overallPct}%
+                </span>
+              </div>
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-progress-track">
+                <div
+                  className="h-full rounded-full bg-progress-fill transition-[width] duration-300"
+                  style={{ width: `${overallPct}%` }}
+                />
+              </div>
             </div>
 
             <div className="mt-5 flex items-center gap-2">

@@ -18,6 +18,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TvShowTrackerRouteImport } from './routes/tv-show-tracker'
 import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
@@ -78,6 +79,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TvShowTrackerRoute = TvShowTrackerRouteImport.update({
+  id: '/tv-show-tracker',
+  path: '/tv-show-tracker',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAdminRoute = AppAdminRouteImport.update({
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/tv-show-tracker': typeof TvShowTrackerRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
@@ -202,6 +209,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/tv-show-tracker': typeof TvShowTrackerRoute
   '/admin': typeof AppAdminRoute
   '/calendar': typeof AppCalendarRoute
   '/dashboard': typeof AppDashboardRoute
@@ -230,6 +238,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
+  '/tv-show-tracker': typeof TvShowTrackerRoute
   '/_app/admin': typeof AppAdminRoute
   '/_app/calendar': typeof AppCalendarRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -259,6 +268,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/terms'
+    | '/tv-show-tracker'
     | '/admin'
     | '/calendar'
     | '/dashboard'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/terms'
+    | '/tv-show-tracker'
     | '/admin'
     | '/calendar'
     | '/dashboard'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/terms'
+    | '/tv-show-tracker'
     | '/_app/admin'
     | '/_app/calendar'
     | '/_app/dashboard'
@@ -342,6 +354,7 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
+  TvShowTrackerRoute: typeof TvShowTrackerRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
   TitleSlugRoute: typeof TitleSlugRoute
@@ -411,6 +424,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tv-show-tracker': {
+      id: '/tv-show-tracker'
+      path: '/tv-show-tracker'
+      fullPath: '/tv-show-tracker'
+      preLoaderRoute: typeof TvShowTrackerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/admin': {
@@ -589,6 +609,7 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
+  TvShowTrackerRoute: TvShowTrackerRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,
   TitleSlugRoute: TitleSlugRoute,

@@ -17,6 +17,7 @@ export function SiteFooter() {
         <div className="flex flex-wrap items-center gap-6">
           <Link to="/about" className="hover:text-foreground">About</Link>
           <Link to="/discover" className="hover:text-foreground">Discover</Link>
+          <Link to="/tv-show-tracker" className="hover:text-foreground">TV &amp; movie tracker</Link>
           <Link to="/login" className="hover:text-foreground">Sign in</Link>
           <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
           <Link to="/terms" className="hover:text-foreground">Terms</Link>

@@ -164,6 +164,30 @@ test("library status change shows in the library", async () => {
   await expect(page.getByText("Smoke Test Show").first()).toBeVisible();
 });
 
+test("Browse cards: save and mark watched without opening the title, and undo", async () => {
+  sql(`insert into public.shows (name, type, tmdb_id, status, needs_enrichment, poster_path) values ('Quick Tick Show', 'tv', 999777, 'Ended', false, '/x.jpg') on conflict do nothing`);
+  const id = sql(`select id from public.shows where tmdb_id = 999777`);
+  sql(`insert into public.episodes (show_id, season_number, episode_number, air_date) select ${id}, 1, g, '2020-01-01' from generate_series(1, 4) g`);
+  const status = () => sql(`select coalesce(max(status::text), 'none') from public.watchlist_items where user_id = ${me} and show_id = ${id}`);
+  await page.goto("/shows");
+  await page.getByPlaceholder("Filter these shows…").fill("Quick Tick");
+
+  const save = page.getByRole("button", { name: "Save Quick Tick Show to watchlist" });
+  await save.click();
+  await expect(save).toHaveAttribute("aria-pressed", "true");
+  expect(status()).toBe("plan_to_watch");
+
+  await page.getByRole("button", { name: "Mark Quick Tick Show watched" }).click();
+  await expect(page.getByText("Watched Quick Tick Show: 4 episodes")).toBeVisible();
+  expect(status()).toBe("completed");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(status).toBe("plan_to_watch");
+  await expect(page).toHaveURL(/\/shows(\?|$)/); // never left Browse
+
+  await save.click();
+  await expect.poll(status).toBe("none");
+});
+
 test("TV Time import runs to completion", async () => {
   const csv =
     "tv_show_id,tv_show_name,episode_id,episode_season_number,episode_number,watched_at\n" +
@@ -394,10 +418,15 @@ test("public pages are server-rendered for crawlers: title, profile, sitemap, ro
   expect(profile).toContain('rel="canonical"');
   expect(profile).not.toContain("noindex");
 
+  const tracker = await request.get("/tv-show-tracker");
+  expect(tracker.status()).toBe(200);
+  expect(await tracker.text()).toContain("Moving from TV Time?");
+
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.headers()["content-type"]).toContain("application/xml");
   const xml = await sitemap.text();
   expect(xml).toContain(`/title/${id}-smoke-test-show</loc>`);
+  expect(xml).toContain("/tv-show-tracker</loc>");
   expect(xml).not.toContain("/u/"); // profiles aren't listed
 
   const robots = await (await request.get("/robots.txt")).text();
