@@ -153,12 +153,8 @@ function PrivacyPage() {
             </p>
             <ul className="mt-3 list-disc space-y-1.5 pl-5">
               <li>
-                <strong className="text-foreground">Supabase</strong> — hosts our database and
-                handles sign-in.
-              </li>
-              <li>
-                <strong className="text-foreground">Our email delivery provider</strong> — receives
-                your email address to deliver account emails (confirmation, password reset).
+                <strong className="text-foreground">Supabase</strong> — hosts our database, handles
+                sign-in and sends account emails (confirmation, password reset).
               </li>
               <li>
                 <strong className="text-foreground">Vercel</strong> — hosts and serves the

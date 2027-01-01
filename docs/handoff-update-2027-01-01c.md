@@ -18,6 +18,7 @@ function or cron changes.
   and Google; who can see what; blocks/reports; which events PostHog gets; OMDb.
 
 ## Open
-- Privacy names "our email delivery provider": fill in the real one (custom SMTP is set).
+- Custom SMTP is **off**: Supabase's built-in sender delivers account emails, 2 per hour in total.
+  Before promoting the app, set up SMTP, then name the provider in Privacy ("Who we share it with").
 - GDPR expects the controller's name in the policy; it gives only the project and an email address.
 - Owner: the name in Supabase's auth email templates/sender and on Google's consent screen.
