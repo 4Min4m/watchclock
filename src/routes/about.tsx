@@ -3,11 +3,12 @@ import { motion } from "framer-motion";
 import { useState } from "react";
 import {
   ChevronDown,
-  ShieldCheck,
-  DatabaseZap,
-  RadioTower,
-  Clapperboard,
+  CalendarDays,
+  ChartNoAxesColumn,
+  MessagesSquare,
+  Play,
 } from "lucide-react";
+import { canonical, seo } from "@/lib/seo";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/button";
@@ -16,15 +17,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/about")({
   // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
   head: () => ({
-    meta: [
-      { title: "About — Watch'Clock" },
-      {
-        name: "description",
-        content:
-          "Why WatchClock exists, how it keeps track of your shows and movies, and what's actually running under the hood.",
-      },
-    ],
+    meta: seo({
+      title: "About",
+      description:
+        "Why WatchClock exists, and what it does for people who love TV shows and movies.",
+    }),
     links: [
+      ...canonical("/about"),
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -36,30 +35,26 @@ export const Route = createFileRoute("/about")({
   component: AboutPage,
 });
 
-const SPECS = [
+const FEATURES = [
   {
-    icon: ShieldCheck,
-    label: "Security",
-    value: "Row-level security on every table",
-    detail: "The browser talks to Postgres directly — there's no separate API layer that could leak your data by mistake.",
+    icon: Play,
+    title: "Know what's next",
+    text: "Every show you're in the middle of, with the episode you're on. Finish one and the next is waiting.",
   },
   {
-    icon: DatabaseZap,
-    label: "Backups",
-    value: "Encrypted nightly, restore verified",
-    detail: "Your library is backed up automatically and encrypted before it ever leaves the database.",
+    icon: CalendarDays,
+    title: "Never miss an episode night",
+    text: "A calendar of your own shows, with air times converted to where you live.",
   },
   {
-    icon: RadioTower,
-    label: "Sync",
-    value: "Real-time across every device",
-    detail: "Mark an episode watched on your phone, see it update on your laptop without refreshing.",
+    icon: MessagesSquare,
+    title: "Talk about it",
+    text: "React to an episode, vote for your favorite character, and see what your friends are watching.",
   },
   {
-    icon: Clapperboard,
-    label: "Catalog",
-    value: "Powered by TMDB",
-    detail: "Posters, air dates and episode data come from The Movie Database, and exact air times from TVmaze — not typed in by hand.",
+    icon: ChartNoAxesColumn,
+    title: "See it add up",
+    text: "Episodes, movies and hours watched, plus a shelf on your profile for your all-time favorites.",
   },
 ];
 
@@ -70,7 +65,7 @@ const FAQ = [
   },
   {
     q: "Will my progress stay in sync across devices?",
-    a: "Yes. Every watch event writes straight to Postgres, so it's live on any device the moment it happens — no separate sync step.",
+    a: "Yes. Sign in on your phone, tablet or computer and everything is there, up to date.",
   },
   {
     q: "Do I need to pay for it?",
@@ -81,8 +76,8 @@ const FAQ = [
     a: "Yes, it imports in one go. TV Time has shut down, so new exports can't be made, but a saved one works: the .zip, or the CSV files from it if you unzipped it. Your watched episodes, movies and followed shows are matched to our catalog.",
   },
   {
-    q: "Is my data private?",
-    a: "Your library is yours. It's protected by database-level access rules rather than app-level checks, backed up encrypted, and you can delete your account and everything with it at any time.",
+    q: "Who can see what I watch?",
+    a: "Your library, full history and ratings lists are only visible to you. People who follow you see your recent activity, and your profile shows your totals and favorites. You can download your data or delete your account whenever you like.",
   },
 ];
 
@@ -103,8 +98,8 @@ function AboutPage() {
             animate={{ opacity: 1, y: 0 }}
             className="font-display text-balance text-5xl font-semibold tracking-tight md:text-6xl"
           >
-            Built because your library deserves{" "}
-            <em className="italic text-primary">better</em>.
+            For people who never stop at{" "}
+            <em className="italic text-primary">one episode</em>.
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -112,65 +107,40 @@ function AboutPage() {
             transition={{ delay: 0.1 }}
             className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground"
           >
-            Watch'Clock is a one-person project, built the way I'd want a
-            tracker built: fast, honest about what it does with your data,
-            and made to keep up with what you watch.
+            WatchClock remembers every show and movie you watch, where you left
+            off, and when the next episode airs.
           </motion.p>
         </div>
       </section>
 
-      {/* Manifesto + real spec sheet, side by side */}
-      <section className="mx-auto max-w-7xl px-4 py-20 md:px-8">
-        <div className="grid gap-12 lg:grid-cols-[1fr_0.9fr] lg:items-start">
-          <div className="space-y-6 text-lg leading-relaxed text-muted-foreground">
-            <p>
-              The trackers I used kept letting me down — episodes vanishing,
-              sync breaking, new seasons going untracked. Eventually the app I
-              was relying on to remember my shows became one more thing I had
-              to double-check.
-            </p>
-            <p className="text-foreground">
-              Watch'Clock is the rebuild I wanted: a single person's
-              production-grade take on a TV and movie tracker, run on the
-              same standards I'd use for infrastructure I'm paid to keep
-              running.
-            </p>
-            <p>
-              That's not a marketing line — it's the literal spec sheet on
-              the right. Every claim there is something you can go check.
-            </p>
-            <Button asChild size="lg" className="mt-2 h-13 rounded-full px-7 font-semibold">
-              <Link to="/login">Start tracking</Link>
-            </Button>
-          </div>
+      {/* What it does for you, and who makes it */}
+      <section className="mx-auto max-w-5xl px-4 py-20 md:px-8">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="rounded-2xl border border-border bg-surface p-6">
+              <f.icon className="h-5 w-5 text-primary" aria-hidden="true" />
+              <h2 className="mt-4 text-lg font-semibold">{f.title}</h2>
+              <p className="mt-1.5 leading-relaxed text-muted-foreground">{f.text}</p>
+            </div>
+          ))}
+        </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.5 }}
-            className="overflow-hidden rounded-2xl border border-border/70 bg-[var(--surface)]"
-          >
-            <div className="border-b border-border/60 bg-[var(--surface-elevated)] px-5 py-3 text-xs text-muted-foreground">
-              Under the hood
-            </div>
-            <div className="divide-y divide-border/60">
-              {SPECS.map((s) => (
-                <div key={s.label} className="flex gap-4 p-5">
-                  <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-                    <s.icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[11px] text-muted-foreground">{s.label}</div>
-                    <div className="font-medium">{s.value}</div>
-                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                      {s.detail}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </motion.div>
+        <div className="mx-auto mt-20 max-w-2xl space-y-5 text-lg leading-relaxed text-muted-foreground">
+          <h2 className="font-display text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+            Made by someone who watches too much TV
+          </h2>
+          <p>
+            I kept losing my place. Which season was I on? Did the new one start already? The
+            trackers I used to rely on lost episodes, missed new seasons, or stopped being looked
+            after.
+          </p>
+          <p>
+            So I made the one I wanted. WatchClock is a one-person project: no ads, no clutter, and
+            nothing between you and the next episode.
+          </p>
+          <Button asChild size="lg" className="mt-2 h-13 rounded-full px-7 font-semibold">
+            <Link to="/login" search={{ mode: "signup" }}>Start tracking</Link>
+          </Button>
         </div>
       </section>
 
@@ -197,7 +167,7 @@ function AboutPage() {
             size="lg"
             className="mt-6 h-13 rounded-full px-8 font-semibold"
           >
-            <Link to="/login">Create your account</Link>
+            <Link to="/login" search={{ mode: "signup" }}>Sign up free</Link>
           </Button>
         </div>
       </section>

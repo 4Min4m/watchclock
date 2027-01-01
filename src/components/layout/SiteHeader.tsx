@@ -4,6 +4,7 @@ import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { Logo } from "@/components/brand/Logo";
 
 const NAV = [
@@ -17,7 +18,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
   // useAuth exposes session AND a `loading` flag while the initial
   // getSession() resolves. During that window we want the header to render
-  // NEITHER "Sign in / Get Started" NOR "Dashboard / Sign out" — otherwise
+  // NEITHER "Sign in / Sign up" NOR "Dashboard / Sign out" — otherwise
   // authed users see a flash of the guest CTAs on hard refresh. Reserving a
   // fixed-width slot until we know keeps the layout from jumping.
   const { user, signOut, loading: authLoading } = useAuth();
@@ -45,7 +46,7 @@ export function SiteHeader() {
             <Logo className="h-6 w-6" />
           </div>
           <span className="hidden text-lg font-semibold tracking-tight sm:inline">
-            Watch<span className="text-primary">'</span>Clock
+            <Wordmark />
           </span>
         </Link>
 
@@ -100,7 +101,7 @@ export function SiteHeader() {
                 Sign in
               </Link>
               <Button asChild size="sm" className="h-10 rounded-full px-5 font-medium">
-                <Link to="/login">Get Started</Link>
+                <Link to="/login" search={{ mode: "signup" }}>Sign up free</Link>
               </Button>
             </>
           )}
@@ -163,10 +164,11 @@ export function SiteHeader() {
                   </Link>
                   <Link
                     to="/login"
+                    search={{ mode: "signup" }}
                     onClick={() => setOpen(false)}
                     className="rounded-md px-3 py-3 text-sm font-semibold text-primary hover:bg-muted"
                   >
-                    Get Started
+                    Sign up free
                   </Link>
                 </>
               )}

@@ -1,8 +1,8 @@
 # WatchClock
 
-Track every episode, never miss a premiere. WatchClock is a cinematic TV & movie tracker — watchlist, calendar, viewing history, and a social layer (comments, reactions, follows, activity feed) — built for people migrating from TV Time.
+Track every episode, never miss a premiere. WatchClock is a cinematic TV & movie tracker — watchlist, calendar, viewing history, and a social layer (comments, reactions, follows, activity feed).
 
-> Personal project. Private repo, deployed on Vercel.
+> Personal project. Public repo, deployed on Vercel.
 
 ## Tech stack
 
@@ -66,7 +66,7 @@ TMDB_READ_ACCESS_TOKEN=...
 OMDB_API_KEY=REPLACE_ME                # optional — powers awards + IMDb/RT/Metacritic ratings; get one at https://www.omdbapi.com/apikey.aspx (free, 1000 req/day). Enrichment silently skips this if unset.
 ENRICH_SHOWS_SECRET=...           # shared secret for pg_cron -> enrich-shows calls
 RESEND_API_KEY=...                # transactional email for premiere notifications
-NOTIFY_FROM_EMAIL=...             # e.g. "Watch'Clock <notifications@yourdomain.com>" — needs a domain verified in Resend
+NOTIFY_FROM_EMAIL=...             # e.g. "WatchClock <notifications@yourdomain.com>" — needs a domain verified in Resend
 PUBLIC_APP_URL=...                # e.g. https://watchclockapp.vercel.app — used for links inside emails
 NOTIFY_PREMIERES_SECRET=...       # shared secret for pg_cron -> notify-premieres calls
 ```

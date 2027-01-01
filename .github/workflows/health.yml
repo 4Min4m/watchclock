@@ -28,7 +28,7 @@
 #   * Thresholds (what counts as warn/alert) live in supabase/sql/checks/weekly_health.sql,
 #     in the `cfg` block at the top, each explained there.
 #
-# COST: about one minute of GitHub Actions per week (private repos get 2,000 free minutes/month).
+# COST: about one minute of GitHub Actions per week (free: the repo is public).
 # =================================================================================================
 name: Weekly health check
 

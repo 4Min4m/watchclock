@@ -42,8 +42,8 @@ export const Route = createFileRoute("/u/$username")({
       // username doesn't exist.
       meta: seo({
         title: p?.display_name?.trim() ? `${name} (@${params.username})` : `@${params.username}`,
-        description: p ? (p.bio?.trim() || `See what ${name} is watching on Watch'Clock.`) + counts
-                       : `See what @${params.username} is watching on Watch'Clock.`,
+        description: p ? (p.bio?.trim() || `See what ${name} is watching on WatchClock.`) + counts
+                       : `See what @${params.username} is watching on WatchClock.`,
         noindex: !p,
       }),
       links: canonical(`/u/${params.username}`),
@@ -83,7 +83,7 @@ function PublicProfilePage() {
         <div className="mx-auto max-w-2xl px-6 py-24 text-center">
           <h1 className="text-2xl font-semibold">Profile not found</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            No one on Watch'Clock goes by @{username}.
+            No one on WatchClock goes by @{username}.
           </p>
           <Button asChild className="mt-6"><Link to="/">Back home</Link></Button>
         </div>
@@ -190,12 +190,12 @@ function PublicProfilePage() {
 
         {!user && (
           <div className="mt-10 rounded-3xl border border-primary/20 bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--surface)] p-8 text-center">
-            <h2 className="text-xl font-semibold">Track your own shows on Watch'Clock</h2>
+            <h2 className="text-xl font-semibold">Track your own shows on WatchClock</h2>
             <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-              Import your library in one step and get a profile like this one.
+              Keep track of what you watch, pick your favorites and get a profile like this one.
             </p>
             <Button asChild className="mt-5">
-              <Link to="/login">Get started free</Link>
+              <Link to="/login" search={{ mode: "signup" }}>Sign up free</Link>
             </Button>
           </div>
         )}

@@ -88,7 +88,7 @@ function SettingsPage() {
                 id="name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="How you appear on Watch'Clock"
+                placeholder="How you appear on WatchClock"
               />
             </div>
             <div className="space-y-2">

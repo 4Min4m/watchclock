@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { Logo } from "@/components/brand/Logo";
 import { TmdbAttribution } from "@/components/brand/TmdbAttribution";
 
@@ -9,7 +10,7 @@ export function SiteFooter() {
         <div className="flex items-center gap-3">
           <Logo className="h-7 w-7" />
           <span>
-            © {new Date().getFullYear()} Watch<span className="text-primary">'</span>Clock. Built for TV lovers.
+            © {new Date().getFullYear()} <Wordmark />. Built for TV lovers.
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-6">

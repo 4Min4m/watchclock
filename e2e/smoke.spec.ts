@@ -80,6 +80,21 @@ test.afterAll(async () => {
   await context.close();
 });
 
+test("signed out: Sign up and Sign in open different forms, and the name has no apostrophe", async ({ browser, request }) => {
+  const visitor = await browser.newPage();
+  await visitor.goto("/");
+  const header = visitor.getByRole("banner");
+  await header.getByRole("link", { name: "Sign up free" }).click();
+  await expect(visitor.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await visitor.goto("/");
+  await header.getByRole("link", { name: "Sign in" }).click();
+  await expect(visitor.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await visitor.close();
+  for (const path of ["/", "/about", "/discover", "/terms", "/privacy"]) {
+    expect(await (await request.get(path)).text(), path).not.toMatch(/Watch(<[^>]+>)*('|&#x27;)/);
+  }
+});
+
 test("sign up, confirm email, sign in", async () => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Create account" }).first().click(); // mode tab
@@ -107,7 +122,7 @@ test("a new user with an empty library gets people to follow, on a phone too", a
   sql(`insert into public.activities (actor_id, kind, is_global, metadata) values ('00000000-0000-0000-0000-00000000e3e3', 'posted_global', true, '{"text":"Hello everyone"}')`);
   await page.goto("/feed");
   await expect(page.getByText("Hello everyone")).toBeVisible();
-  const suggestion = page.getByText("Active on WatchClock").filter({ visible: true });
+  const suggestion = page.getByText("50 episodes watched").filter({ visible: true });
   await expect(suggestion).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(suggestion).toHaveCount(1);

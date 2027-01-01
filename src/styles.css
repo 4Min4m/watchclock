@@ -83,10 +83,10 @@
   color-scheme: dark;
   --radius: 0.875rem;
 
-  /* ── Watch'Clock redesign palette — cooler & darker, amber unchanged ──
+  /* ── WatchClock redesign palette — cooler & darker, amber unchanged ──
      Values are final per the design handoff. Amber (--primary) is reserved
      for the primary action, the active nav indicator, "today" in calendars,
-     and the logo mark/apostrophe — NOT progress fills, codes, or washes. */
+     and the logo and wordmark — NOT progress fills, codes, or washes. */
   --background: #0E0E10;
   --foreground: #E9E9EA;
   --surface: #15151A;           /* recessed blocks: agenda items, stat tiles */

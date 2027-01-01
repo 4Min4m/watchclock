@@ -18,7 +18,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
  */
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-const FROM_EMAIL = Deno.env.get("NOTIFY_FROM_EMAIL") || "Watch'Clock <notifications@watchclockapp.com>";
+const FROM_EMAIL = Deno.env.get("NOTIFY_FROM_EMAIL") || "WatchClock <notifications@watchclockapp.com>";
 const APP_URL = Deno.env.get("PUBLIC_APP_URL") || "https://watchclockapp.vercel.app";
 
 function json(body: unknown, status: number): Response {
@@ -57,7 +57,7 @@ function buildDigestHtml(rows: UpcomingRow[]): string {
       <a href="${APP_URL}/calendar" style="display:inline-block;background:#d9a954;color:#121212;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:600;font-size:14px;">Open your calendar</a>
       <p style="margin-top:24px;font-size:12px;color:#8a8a8a;">
         You're getting this because premiere emails are on in your
-        <a href="${APP_URL}/settings" style="color:#8a8a8a;">Watch'Clock settings</a>. Turn them off any time.
+        <a href="${APP_URL}/settings" style="color:#8a8a8a;">WatchClock settings</a>. Turn them off any time.
       </p>
     </div>`;
 }

@@ -8,9 +8,11 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, ArrowLeft, Clapperboard, Info, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Info, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { isSafeRedirect } from "@/lib/safe-redirect";
+import { Logo } from "@/components/brand/Logo";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { useAuth } from "@/lib/auth";
 import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,8 @@ import { toast } from "sonner";
  */
 const loginSearchSchema = z.object({
   redirect: z.string().refine(isSafeRedirect).optional().catch(undefined),
+  /** Which tab to open: "Sign up" links pass signup, everything else lands on Sign in. */
+  mode: z.enum(["signin", "signup"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/login")({
@@ -66,10 +70,10 @@ function toMessage(err: unknown): string {
 function LoginPage() {
   const { signIn, signUp, session, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const { redirect: redirectTo } = useSearch({ from: "/login" });
+  const { redirect: redirectTo, mode: initialMode } = useSearch({ from: "/login" });
   const nextPath = redirectTo ?? "/dashboard";
 
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode ?? "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<{ kind: "error" | "info"; text: string } | null>(null);
@@ -189,15 +193,16 @@ async function sendReset() {
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ delay: 0.1, duration: 0.5 }}
-            className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground"
+            className="grid h-14 w-14 place-items-center rounded-2xl border border-primary/40 bg-primary/10"
           >
-            <Clapperboard className="h-7 w-7" />
+            <Logo className="h-9 w-9" />
           </motion.div>
+          <Wordmark className="text-lg font-semibold tracking-tight text-foreground" />
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-            Watch<span className="text-primary">'</span>Clock
+            {mode === "signup" ? "Create your account" : "Welcome back"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Your cinematic TV companion.
+            {mode === "signup" ? "Free, no ads. You'll be tracking in a minute." : "Sign in to pick up where you left off."}
           </p>
         </div>
 
