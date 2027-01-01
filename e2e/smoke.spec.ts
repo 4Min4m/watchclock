@@ -278,7 +278,7 @@ test("moderation and admin: block and report a profile, admin clears it, sees th
   await expect(page.getByRole("button", { name: "Unblock" })).toBeVisible();
   expect(sql(`select count(*) from public.user_blocks where blocker_id = ${me}`)).toBe("1");
 
-  await page.getByRole("button", { name: "Report" }).click();
+  await page.getByRole("button", { name: "Report", exact: true }).click();
   await page.getByLabel("Spam or advertising").check();
   await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByText("we'll take a look")).toBeVisible();
