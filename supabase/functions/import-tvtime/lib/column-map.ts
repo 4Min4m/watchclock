@@ -22,14 +22,18 @@ export type SemanticField =
   | 'ratedAt'
   | 'entityType'
   | 'movieName'
-  | 'movieId';
+  | 'movieId'
+  | 'releaseYear'
+  | 'recordKey'
+  | 'recordType'
+  | 'isFollowed';
 
 const COLUMN_ALIASES: Record<SemanticField, string[]> = {
-  showTvdbId: ['tv_show_id', 'series_id', 'show_id', 'tvdb_show_id', 'series_tvdb_id'],
+  showTvdbId: ['tv_show_id', 'series_id', 'show_id', 'tvdb_show_id', 'series_tvdb_id', 's_id'],
   showName: ['tv_show_name', 'series_name', 'show_name', 'show_title', 'title'],
-  episodeTvdbId: ['episode_id', 'tvdb_episode_id', 'entity_id'],
-  seasonNumber: ['episode_season_number', 'season_number', 'season', 's_number'],
-  episodeNumber: ['episode_number', 'episode_num', 'number', 'e_number', 'episode'],
+  episodeTvdbId: ['episode_id', 'tvdb_episode_id', 'ep_id', 'entity_id'],
+  seasonNumber: ['episode_season_number', 'season_number', 'season', 's_number', 's_no'],
+  episodeNumber: ['episode_number', 'episode_num', 'number', 'e_number', 'episode', 'ep_no'],
   watchedAt: ['watched_at', 'created_at', 'date_watched', 'watch_date', 'updated_at'],
   isWatched: ['is_watched', 'watched'],
   rewatchCount: ['rewatch_count', 'rewatches'],
@@ -42,10 +46,28 @@ const COLUMN_ALIASES: Record<SemanticField, string[]> = {
   // movie row without a usable name is reported as a row error naming the columns it had.
   movieName: ['movie_name', 'movie_title', 'film_name', 'title', 'name', 'tv_show_name'],
   movieId: ['movie_id', 'tvdb_movie_id', 'tvtime_movie_id', 'entity_id'],
+  releaseYear: ['year', 'release_year', 'release_date'],
+  // tracking-prod-records-v2.csv: what a row is, e.g. "watch-episode-…", "user-series-…".
+  recordKey: ['key'],
+  // tracking-prod-records.csv: watch / rewatch / towatch / follow (next to entity_type).
+  recordType: ['type'],
+  isFollowed: ['is_followed'],
 };
+
+/** tracking-prod-records-v2.csv has two sets of these columns and fills either one, row by row,
+ *  so an empty cell falls through to the next alias present in the file. */
+const PER_ROW_FALLBACK: ReadonlySet<SemanticField> = new Set([
+  'showTvdbId', 'episodeTvdbId', 'seasonNumber', 'episodeNumber',
+]);
 
 function normalizeHeader(h: string): string {
   return h.toLowerCase().replace(/^\uFEFF/, '').trim().replace(/[\s\-.]+/g, '_');
+}
+
+function cell(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  return s === '' || s.toLowerCase() === 'null' ? null : s;
 }
 
 /**
@@ -54,6 +76,7 @@ function normalizeHeader(h: string): string {
  */
 export class ColumnResolver {
   private readonly map = new Map<SemanticField, string>();
+  private readonly fallbacks = new Map<SemanticField, string[]>();
 
   constructor(headers: string[]) {
     const normalizedToOriginal = new Map<string, string>();
@@ -63,13 +86,10 @@ export class ColumnResolver {
       SemanticField,
       string[],
     ][]) {
-      for (const alias of aliases) {
-        const original = normalizedToOriginal.get(alias);
-        if (original !== undefined) {
-          this.map.set(field, original);
-          break;
-        }
-      }
+      const present = aliases.flatMap((alias) => normalizedToOriginal.get(alias) ?? []);
+      if (present.length === 0) continue;
+      this.map.set(field, present[0]);
+      if (PER_ROW_FALLBACK.has(field)) this.fallbacks.set(field, present.slice(1));
     }
 
     // 2026 export layout: `series_tvdb_id` is the show id and a bare
@@ -92,10 +112,13 @@ export class ColumnResolver {
   raw(row: Record<string, unknown>, field: SemanticField): string | null {
     const col = this.map.get(field);
     if (!col) return null;
-    const v = row[col];
-    if (v === null || v === undefined) return null;
-    const s = String(v).trim();
-    return s === '' || s.toLowerCase() === 'null' ? null : s;
+    const first = cell(row[col]);
+    if (first !== null) return first;
+    for (const other of this.fallbacks.get(field) ?? []) {
+      const s = cell(row[other]);
+      if (s !== null) return s;
+    }
+    return null;
   }
 
   int(row: Record<string, unknown>, field: SemanticField): number | null {
@@ -122,10 +145,14 @@ export type FileKind = 'watch_history' | 'movie_watches' | 'followed_shows' | 'r
 
 const FILENAME_PATTERNS: Array<{ kind: FileKind; pattern: RegExp }> = [
   { kind: 'watch_history', pattern: /(seen_episode|tracking[-_]prod[-_]records|watch(ed)?[-_]?histor|series[-_]episodes)/i },
-  { kind: 'movie_watches', pattern: /(seen[-_]movie|watched[-_]movie|movie[-_]?(watch|histor|tracking))/i },
+  { kind: 'movie_watches', pattern: /(seen[-_]movie|watched[-_]movie|tvtime[-_]movies|movie[-_]?(watch|histor|tracking))/i },
   { kind: 'followed_shows', pattern: /(followed[-_]tv[-_]show|watch[-_]?list|following)/i },
   { kind: 'ratings', pattern: /(^|\/)ratings?\b|user[-_]tv[-_]show[-_]data/i },
 ];
+
+/** Files about comments, votes, etc. Their columns (a show or episode id and a date) look like
+ *  watches or follows, but commenting on an episode isn't watching it. */
+const NOT_TRACKING_DATA = /(comment|vote|reaction|emotion|notification|message|badge)/i;
 
 /**
  * Classify a CSV by filename first, then fall back to its header signature.
@@ -138,6 +165,8 @@ export function classifyFile(fileName: string, resolver: ColumnResolver): Set<Fi
   for (const { kind, pattern } of FILENAME_PATTERNS) {
     if (pattern.test(fileName)) kinds.add(kind);
   }
+  const baseName = fileName.split('/').pop() ?? fileName;
+  if (NOT_TRACKING_DATA.test(baseName)) return kinds.size > 0 ? kinds : new Set<FileKind>(['unknown']);
 
   // Header-signature fallbacks / augmentation.
   const looksLikeShowRow = resolver.has('showTvdbId') || resolver.has('showName');

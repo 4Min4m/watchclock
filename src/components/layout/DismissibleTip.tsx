@@ -27,7 +27,7 @@ function isDismissed(id: string): boolean {
  *
  * Usage:
  *   <DismissibleTip id="dashboard-import-hint" icon={<Upload className="h-4 w-4" />}>
- *     Coming from TV Time? <Link to="/import" className="underline underline-offset-2 hover:text-primary">
+ *     Still have your TV Time export? <Link to="/import" className="underline underline-offset-2 hover:text-primary">
  *       Import your library
  *     </Link> in one step.
  *   </DismissibleTip>

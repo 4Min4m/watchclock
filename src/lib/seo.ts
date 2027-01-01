@@ -1,6 +1,6 @@
 const SITE_NAME = "WatchClock";
 const DEFAULT_DESCRIPTION =
-  "Track every episode, never miss a premiere. WatchClock is the cinematic TV tracker built for people migrating from TV Time.";
+  "Track every episode, never miss a premiere. WatchClock tracks your TV shows and movies: what's up next, exact air times in your time zone, stats and friends.";
 // Canonical site address: set VITE_SITE_URL in Vercel when the custom domain arrives (H5).
 export const SITE_URL: string = (import.meta.env.VITE_SITE_URL || "https://watchclockapp.vercel.app").replace(/\/$/, "");
 

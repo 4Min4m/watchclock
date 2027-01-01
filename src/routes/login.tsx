@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, Clapperboard, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Clapperboard, Info, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { isSafeRedirect } from "@/lib/safe-redirect";
 import { useAuth } from "@/lib/auth";
@@ -72,7 +72,9 @@ function LoginPage() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ kind: "error" | "info"; text: string } | null>(null);
+  const setError = (text: string) => setMessage({ kind: "error", text });
+  const setInfo = (text: string) => setMessage({ kind: "info", text });
   const [loading, setLoading] = useState(false);
   
   // Password reset state
@@ -115,7 +117,7 @@ async function sendReset() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setMessage(null);
     if (needCaptcha && !captchaToken) {
       setError("Please complete the check below first.");
       return;
@@ -133,12 +135,12 @@ async function sendReset() {
       if ("alreadyRegistered" in result && result.alreadyRegistered) {
         // This email already has a confirmed account — likely via Google.
         // No new account was created, so don't imply one was.
-        setError(
+        setInfo(
           "An account with this email already exists. Try signing in — if you used Google before, use \"Continue with Google\" instead of a password.",
         );
         return;
       }
-      setError("Check your email to confirm your account, then sign in.");
+      setInfo("Check your email to confirm your account, then sign in.");
       setMode("signin");
       track("sign_up_completed", { method: "email" });
       return;
@@ -208,6 +210,7 @@ async function sendReset() {
                 onClick={() => {
                   setMode(m);
                   setResetMode(false);
+                  setMessage(null);
                 }}
                 className={`flex-1 rounded-md py-2 text-sm font-medium transition-all ${
                   mode === m
@@ -300,13 +303,23 @@ async function sendReset() {
               )}
             </div>
 
-            {error && (
+            {message && (
               <motion.div
+                role={message.kind === "error" ? "alert" : "status"}
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive-foreground"
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  message.kind === "error"
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-primary/40 bg-primary/10 text-foreground"
+                }`}
               >
-                {error}
+                {message.kind === "error" ? (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                )}
+                <span>{message.text}</span>
               </motion.div>
             )}
 

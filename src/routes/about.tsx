@@ -21,7 +21,7 @@ export const Route = createFileRoute("/about")({
       {
         name: "description",
         content:
-          "Why Watch'Clock exists, how the TV Time migration works, and what's actually running under the hood.",
+          "Why WatchClock exists, how it keeps track of your shows and movies, and what's actually running under the hood.",
       },
     ],
     links: [
@@ -65,8 +65,8 @@ const SPECS = [
 
 const FAQ = [
   {
-    q: "How does the TV Time import actually work?",
-    a: "Request your data export from TV Time's settings — it arrives as a .zip. Drop it into the importer here and your watched episodes, watchlist and follows are rebuilt against TMDB metadata, usually in under a minute.",
+    q: "How do I get started?",
+    a: "Create an account, search for the shows you're watching and mark where you are — an episode or a whole season at a time. Up Next and the calendar follow from there.",
   },
   {
     q: "Will my progress stay in sync across devices?",
@@ -77,8 +77,8 @@ const FAQ = [
     a: "No. Tracking your shows and movies is free, with no ads.",
   },
   {
-    q: "What if I already left TV Time months ago?",
-    a: "You can still import an old export, or skip it entirely and search the catalog to add shows you remember watching.",
+    q: "I still have my TV Time export. Can I use it?",
+    a: "Yes, it imports in one go. TV Time has shut down, so new exports can't be made, but a saved one works: the .zip, or the CSV files from it if you unzipped it. Your watched episodes, movies and followed shows are matched to our catalog.",
   },
   {
     q: "Is my data private?",
@@ -114,7 +114,7 @@ function AboutPage() {
           >
             Watch'Clock is a one-person project, built the way I'd want a
             tracker built: fast, honest about what it does with your data,
-            and no longer at the mercy of an app that stopped shipping.
+            and made to keep up with what you watch.
           </motion.p>
         </div>
       </section>
@@ -124,10 +124,10 @@ function AboutPage() {
         <div className="grid gap-12 lg:grid-cols-[1fr_0.9fr] lg:items-start">
           <div className="space-y-6 text-lg leading-relaxed text-muted-foreground">
             <p>
-              I kept opening TV Time waiting for progress that never came —
-              episodes vanishing, sync breaking, new seasons going
-              untracked. Eventually the app I was relying on to remember my
-              shows became one more thing I had to double-check.
+              The trackers I used kept letting me down — episodes vanishing,
+              sync breaking, new seasons going untracked. Eventually the app I
+              was relying on to remember my shows became one more thing I had
+              to double-check.
             </p>
             <p className="text-foreground">
               Watch'Clock is the rebuild I wanted: a single person's
@@ -140,7 +140,7 @@ function AboutPage() {
               the right. Every claim there is something you can go check.
             </p>
             <Button asChild size="lg" className="mt-2 h-13 rounded-full px-7 font-semibold">
-              <Link to="/login">Start your migration</Link>
+              <Link to="/login">Start tracking</Link>
             </Button>
           </div>
 
@@ -177,7 +177,7 @@ function AboutPage() {
       {/* FAQ */}
       <section className="mx-auto max-w-3xl px-4 py-20 md:px-8">
         <h2 className="font-display text-center text-3xl font-semibold tracking-tight md:text-4xl">
-          Questions from people migrating
+          Common questions
         </h2>
         <div className="mt-10 space-y-3">
           {FAQ.map((item, i) => (
@@ -187,17 +187,17 @@ function AboutPage() {
 
         <div className="mt-16 rounded-3xl border border-border bg-surface p-10 text-center">
           <h3 className="font-display text-2xl font-semibold tracking-tight md:text-3xl">
-            Ready to bring your library home?
+            Ready to keep up with your shows?
           </h3>
           <p className="mx-auto mt-3 max-w-lg text-muted-foreground">
-            One import. Zero data loss. A tracker that finally keeps up.
+            Free, no ads, and a calendar that knows your time zone.
           </p>
           <Button
             asChild
             size="lg"
             className="mt-6 h-13 rounded-full px-8 font-semibold"
           >
-            <Link to="/login">Start your migration</Link>
+            <Link to="/login">Create your account</Link>
           </Button>
         </div>
       </section>

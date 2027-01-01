@@ -7,7 +7,7 @@ select test.eq(
   (select string_agg(p.proname, ',' order by p.proname) from pg_proc p
     where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prorettype <> 'trigger'::regtype
       and has_function_privilege('anon', p.oid, 'execute')
-      and p.proname not in ('get_activity_comments', 'get_follow_suggestions', 'get_followers', 'get_following',
+      and p.proname not in ('get_activity_comments', 'get_followers', 'get_following',
                             'get_platform_telemetry', 'get_profile_by_username', 'get_trending_shows',
                             'get_user_favorites', 'get_user_stats', 'is_platform_admin', 'universal_search')),
   null::text, 'anon-callable SECURITY DEFINER functions outside the allowlist');

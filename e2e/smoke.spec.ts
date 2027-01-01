@@ -86,7 +86,8 @@ test("sign up, confirm email, sign in", async () => {
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.locator('form button[type="submit"]').click();
-  await expect(page.getByText("Check your email to confirm your account")).toBeVisible();
+  // A notice, not an error.
+  await expect(page.getByRole("status").filter({ hasText: "Check your email to confirm your account" })).toBeVisible();
 
   // Production requires a confirmed email; the local stack does too. Confirm it directly.
   expect(sql(`update auth.users set email_confirmed_at = now() where email = '${email}' returning 1`)).toContain("1");
@@ -97,6 +98,21 @@ test("sign up, confirm email, sign in", async () => {
   await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard/);
   await expectEvent("sign_up_completed");
+});
+
+test("a new user with an empty library gets people to follow, on a phone too", async () => {
+  // Someone active to suggest, and an announcement: with one in the feed it isn't "empty".
+  sql(`insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-00000000e3e3', 'active-${Date.now()}@example.com', 'authenticated', 'authenticated') on conflict (id) do nothing`);
+  sql(`update public.profiles set username = 'smoke_active', stat_episodes = 50 where id = '00000000-0000-0000-0000-00000000e3e3'`);
+  sql(`insert into public.activities (actor_id, kind, is_global, metadata) values ('00000000-0000-0000-0000-00000000e3e3', 'posted_global', true, '{"text":"Hello everyone"}')`);
+  await page.goto("/feed");
+  await expect(page.getByText("Hello everyone")).toBeVisible();
+  const suggestion = page.getByText("Active on WatchClock").filter({ visible: true });
+  await expect(suggestion).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(suggestion).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  sql(`delete from public.activities where actor_id = '00000000-0000-0000-0000-00000000e3e3'`);
 });
 
 test("Browse finds a catalog title and opens its page", async () => {
@@ -198,6 +214,33 @@ test("Settings: download my data", async () => {
   expect(doc.movie_watches.map((m: { movie: string }) => m.movie)).toEqual(["Smoke Test Movie (2019)"]);
 });
 
+test("import: the loose CSV files from an unzipped export work too", async () => {
+  const v2 =
+    "key,s_id,series_name,s_no,ep_no,season_number,episode_number,created_at,is_followed\n" +
+    "user-series-999003,999003,Loose CSV Show,,,,,2024-01-01 10:00:00,true\n" +
+    "watch-episode-999003-1-1,999003,Loose CSV Show,1,1,,,2024-01-01 20:00:00,\n" +
+    "watch-episode-999003-1-2,999003,Loose CSV Show,,,1,2,2024-01-08 20:00:00,\n";
+  const v1 =
+    "type,entity_type,movie_name,release_date,created_at\n" +
+    "watch,movie,Loose Movie,2018-05-01,2024-02-01 21:00:00\n" +
+    "towatch,movie,Unseen Movie,2019-05-01,2024-02-01 21:00:00\n";
+  await page.goto("/import");
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles({ name: "holiday.jpg", mimeType: "image/jpeg", buffer: Buffer.from("x") });
+  await expect(page.getByText(`"holiday.jpg" isn't a .zip or .csv file`)).toBeVisible();
+  await input.setInputFiles([
+    { name: "tracking-prod-records-v2.csv", mimeType: "text/csv", buffer: Buffer.from(v2) },
+    { name: "tracking-prod-records.csv", mimeType: "text/csv", buffer: Buffer.from(v1) },
+  ]);
+  await expect(page.getByText("2 files")).toBeVisible();
+  await page.getByRole("button", { name: "Start import" }).click();
+  await expect(page.getByRole("button", { name: "Import another" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("3 watch events").first()).toBeVisible();
+  expect(sql(`select status from public.import_jobs where user_id = ${me} order by created_at desc limit 1`)).toBe("completed");
+  expect(sql(`select count(*) from public.user_movie_watches w join public.shows s on s.id = w.show_id
+              where w.user_id = ${me} and s.name like 'Unseen Movie%'`)).toBe("0");
+});
+
 test("security headers on pages (audit M3)", async ({ request }) => {
   const res = await request.get("/terms");
   const h = res.headers();
@@ -290,7 +333,7 @@ test("signed in: opening the site lands on the dashboard; signed out: the landin
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard/);
   const html = await (await request.get("/")).text(); // no session: what crawlers get
-  expect(html).toContain("One file. Your whole library, back."); // a landing-page heading
+  expect(html).toContain("up next."); // a landing-page heading
 });
 
 test("no Content-Security-Policy violations on public and signed-in pages (audit M3)", async ({ browser }) => {

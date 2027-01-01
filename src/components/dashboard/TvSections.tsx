@@ -86,11 +86,11 @@ export function TvSections({ userId }: { userId?: string }) {
           would be redundant for brand-new accounts. */}
       {upNextAll.length > 0 && (
         <DismissibleTip id="dashboard-import-hint" icon={<Upload className="h-4 w-4" />} className="mb-6">
-          Coming from TV Time?{" "}
+          Still have your TV Time export?{" "}
           <Link to="/import" className="underline underline-offset-2 hover:text-primary">
-            Import your library
+            Import it
           </Link>{" "}
-          in one step.
+          in one go.
         </DismissibleTip>
       )}
 
@@ -302,17 +302,18 @@ function EmptyState() {
         </div>
         <h3 className="text-xl font-semibold">Your library is empty</h3>
         <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-          Start by importing your TV Time backup, or browse the directory to add your first show.
+          Add the shows you're watching and WatchClock keeps track of what's next. Still have your TV
+          Time export? It imports in one go.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button asChild>
-            <Link to="/import">
-              <Upload className="mr-1.5 h-4 w-4" />
-              Import from TV Time
-            </Link>
+            <Link to="/shows">Browse shows</Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/shows">Browse shows</Link>
+            <Link to="/import">
+              <Upload className="mr-1.5 h-4 w-4" />
+              Import a TV Time export
+            </Link>
           </Button>
         </div>
       </div>

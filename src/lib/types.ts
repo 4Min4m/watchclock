@@ -333,7 +333,8 @@ export interface FollowSuggestion {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  /** 0 = not a taste match: an active member, suggested to fill the list. */
   shared_shows: number;
-  sample_show: string;
+  sample_show: string | null;
   stat_episodes: number;
 }

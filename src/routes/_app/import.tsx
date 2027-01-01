@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDropzone } from "react-dropzone";
+import { useDropzone, type FileRejection } from "react-dropzone";
 import { motion, AnimatePresence } from "framer-motion";
 import { UploadCloud, FileArchive, CheckCircle2, Loader2, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -12,6 +12,7 @@ import type { ImportJob } from "@/lib/types";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
 import { track } from "@/lib/analytics";
+import { importFilesProblem } from "@/lib/import-files";
 
 export const Route = createFileRoute("/_app/import")({
   ssr: false,
@@ -21,14 +22,12 @@ export const Route = createFileRoute("/_app/import")({
   component: ImportPage,
 });
 
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-
 type Status = "idle" | "uploading" | "processing" | "done" | "failed";
 
 /**
  * Real import flow. The ZIP parser needs the service-role key and a server
  * runtime, so it lives in the `import-tvtime` Edge Function:
- *   1. POST the zip with the user's JWT → function creates an import_jobs
+ *   1. POST the zip (or loose CSVs) with the user's JWT → function creates an import_jobs
  *      row, kicks off processing in the background, returns { jobId } (202);
  *   2. poll the job row (RLS: users read their own jobs) every 1.5s and map
  *      the real phase/row counts onto the progress bar — no simulated bars.
@@ -37,7 +36,7 @@ type Status = "idle" | "uploading" | "processing" | "done" | "failed";
  */
 function ImportPage() {
   const qc = useQueryClient();
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [jobId, setJobId] = useState<string | null>(null);
   const [username, setUsername] = useState<string>("");
@@ -51,26 +50,27 @@ function ImportPage() {
     });
   }, []);
 
-  const onDrop = useCallback((files: File[]) => {
-    const f = files[0];
-    if (!f) return;
-    if (!f.name.toLowerCase().endsWith(".zip")) {
-      toast.error("Please upload a .zip backup from TV Time");
+  const busy = status === "uploading" || status === "processing";
+
+  // Files the browser's filter rejects arrive separately; check them all, so a wrong file gets a
+  // reason instead of silence.
+  const onDrop = useCallback((accepted: File[], rejected: FileRejection[]) => {
+    const picked = [...accepted, ...rejected.map((r) => r.file)];
+    const problem = importFilesProblem(picked);
+    if (problem) {
+      toast.error(problem);
       return;
     }
-    if (f.size > MAX_UPLOAD_BYTES) {
-      toast.error("File exceeds the 50 MB limit");
-      return;
-    }
-    setFile(f);
+    setFiles(picked);
     setStatus("idle");
     setJobId(null);
   }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: { "application/zip": [".zip"] },
-    multiple: false,
+    accept: { "application/zip": [".zip"], "text/csv": [".csv", ".tsv"] },
+    multiple: true,
+    disabled: busy,
   });
 
   const job = useQuery({
@@ -126,7 +126,7 @@ function ImportPage() {
   }, [job.data?.status]);   // only re-run when the STATUS changes
 
   async function startImport() {
-    if (!file) return;
+    if (files.length === 0) return;
     setStatus("uploading");
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -134,7 +134,7 @@ function ImportPage() {
       if (!token) throw new Error("Your session expired — sign in again.");
 
       const form = new FormData();
-      form.append("file", file);
+      for (const f of files) form.append("file", f);
 
       const res = await fetch(functionUrl("import-tvtime"), {
         method: "POST",
@@ -153,7 +153,7 @@ function ImportPage() {
       }
       setJobId(body.jobId);
       setStatus("processing");
-      track("import_started", { file_mb: Math.round((file.size / 1024 / 1024) * 10) / 10 });
+      track("import_started", { file_mb: Math.round((totalBytes / 1024 / 1024) * 10) / 10 });
     } catch (e) {
       track("import_failed", { stage: "upload" });
       setStatus("failed");
@@ -161,14 +161,15 @@ function ImportPage() {
     }
   }
 
+  const totalBytes = files.reduce((n, f) => n + f.size, 0);
   const progress = progressFor(status, job.data ?? null);
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10 md:px-10 md:py-14">
       <PageHeader
-        eyebrow="Migrate"
-        title="Import from TV Time"
-        subtitle="Drop your TV Time backup .zip and we'll rebuild your library, watch history, and watchlist."
+        eyebrow="Import"
+        title="Import a TV Time export"
+        subtitle="Still have your export? Drop it here and your shows, movies and watch history come with it."
       />
 
       <div
@@ -187,14 +188,14 @@ function ImportPage() {
           <UploadCloud className="h-8 w-8" />
         </motion.div>
         <h3 className="mt-4 text-lg font-semibold">
-          {isDragActive ? "Drop the file here" : "Drag & drop your backup"}
+          {isDragActive ? "Drop it here" : "Drag & drop your export"}
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          or click to browse — .zip only, up to 50 MB
+          or click to browse — the .zip, or the CSV files from it, up to 50 MB
         </p>
 
         <AnimatePresence>
-          {file && (
+          {files.length > 0 && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -203,9 +204,11 @@ function ImportPage() {
             >
               <FileArchive className="h-5 w-5 text-primary" />
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{file.name}</div>
+                <div className="truncate text-sm font-medium">
+                  {files.length === 1 ? files[0].name : `${files.length} files`}
+                </div>
                 <div className="text-xs text-muted-foreground">
-                  {(file.size / 1024 / 1024).toFixed(1)} MB
+                  {totalBytes < 104858 ? "Under 0.1" : (totalBytes / 1024 / 1024).toFixed(1)} MB
                 </div>
               </div>
             </motion.div>
@@ -213,7 +216,21 @@ function ImportPage() {
         </AnimatePresence>
       </div>
 
-      {file && (
+      <div className="mt-4 rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground">
+        <p className="font-medium text-foreground">Already unzipped it? Select these files:</p>
+        <ul className="mt-2 space-y-1">
+          <li><code className="break-all text-foreground">tracking-prod-records-v2.csv</code> — episodes you watched</li>
+          <li><code className="break-all text-foreground">tracking-prod-records.csv</code> — movies you watched</li>
+          <li><code className="break-all text-foreground">followed_tv_show.csv</code> — shows you follow</li>
+        </ul>
+        <p className="mt-3">
+          No export?{" "}
+          <Link to="/shows" className="text-primary underline underline-offset-2">Browse the catalog</Link>{" "}
+          and mark whole seasons as watched.
+        </p>
+      </div>
+
+      {files.length > 0 && (
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -273,17 +290,17 @@ function ImportPage() {
             <Button
               variant="ghost"
               onClick={() => {
-                setFile(null);
+                setFiles([]);
                 setStatus("idle");
                 setJobId(null);
               }}
-              disabled={status === "uploading" || status === "processing"}
+              disabled={busy}
             >
               Cancel
             </Button>
             <Button
-              onClick={status === "done" ? () => { setFile(null); setStatus("idle"); setJobId(null); } : startImport}
-              disabled={status === "uploading" || status === "processing"}
+              onClick={status === "done" ? () => { setFiles([]); setStatus("idle"); setJobId(null); } : startImport}
+              disabled={busy}
             >
               {status === "done" ? "Import another" : status === "failed" ? "Retry import" : "Start import"}
             </Button>

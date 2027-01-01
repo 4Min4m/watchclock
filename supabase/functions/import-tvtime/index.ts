@@ -7,7 +7,7 @@
  * see deploy instructions):
  *
  *   1. verify the caller's JWT (anon client + Authorization header);
- *   2. validate the multipart zip upload;
+ *   2. validate the multipart upload: one export zip, or loose CSV files from it ("file" fields);
  *   3. create an import_jobs row and return 202 { jobId } immediately;
  *   4. run the full pipeline in the background via EdgeRuntime.waitUntil —
  *      the SPA polls import_jobs (RLS: read-own) for live progress.
@@ -23,11 +23,11 @@ import { Buffer } from "node:buffer";
 
 import { createClient } from "@supabase/supabase-js";
 import { runTvTimeImport } from "./lib/importer.ts";
+import { checkUpload, SUPPORTED_FILES_HINT, type UploadedFile } from "./lib/parser.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-const ZIP_MAGIC = new Uint8Array([0x50, 0x4b]); // "PK"
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -65,22 +65,20 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'Expected multipart/form-data with a "file" field.' }, 400);
   }
-  const file = form.get("file");
-  if (!(file instanceof File)) {
-    return json({ error: 'Missing "file" field. Upload your TV Time GDPR export zip.' }, 400);
+  const uploads = form.getAll("file").filter((f): f is File => f instanceof File);
+  if (uploads.length === 0) {
+    return json({ error: `No file received. ${SUPPORTED_FILES_HINT}` }, 400);
   }
-  if (file.size === 0) return json({ error: "Uploaded file is empty." }, 400);
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return json({ error: `File exceeds the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB upload limit.` }, 413);
+  const totalBytes = uploads.reduce((n, f) => n + f.size, 0);
+  if (totalBytes === 0) return json({ error: "Uploaded file is empty." }, 400);
+  if (totalBytes > MAX_UPLOAD_BYTES) {
+    return json({ error: `Upload exceeds the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB limit.` }, 413);
   }
 
-  const zipBuffer = Buffer.from(await file.arrayBuffer());
-  if (zipBuffer[0] !== ZIP_MAGIC[0] || zipBuffer[1] !== ZIP_MAGIC[1]) {
-    return json(
-      { error: "This does not look like a zip archive. Upload the original .zip from TV Time, without extracting it." },
-      422,
-    );
-  }
+  const files: UploadedFile[] = [];
+  for (const f of uploads) files.push({ name: f.name.slice(-200), data: new Uint8Array(await f.arrayBuffer()) });
+  const problem = checkUpload(files);
+  if (problem) return json({ error: problem }, 422);
 
   // ---- 3. Service-role client + concurrency guard + job row -----------------
   const admin = createClient(
@@ -128,8 +126,8 @@ Deno.serve(async (req) => {
       user_id: user.id,
       source: "tvtime",
       status: "pending",
-      file_name: file.name,
-      file_size_bytes: file.size,
+      file_name: files.map((f) => f.name).join(", ").slice(0, 255),
+      file_size_bytes: totalBytes,
     })
     .select("id")
     .single();
@@ -140,7 +138,7 @@ Deno.serve(async (req) => {
 
   // ---- 4. Process in the background, respond immediately --------------------
   EdgeRuntime.waitUntil(
-    runTvTimeImport({ admin, userId: user.id, jobId: job.id, zipBuffer }).catch((err) => {
+    runTvTimeImport({ admin, userId: user.id, jobId: job.id, files }).catch((err) => {
       // runTvTimeImport already marked the job failed; this guards the runtime.
       console.error(`[import:${job.id}] fatal:`, err instanceof Error ? err.message : err);
     }),
