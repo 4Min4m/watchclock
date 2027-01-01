@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Compass, Globe, Loader2, Search, Tv, User as UserIcon } from "lucide-react";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { resolveAvatar } from "@/lib/avatars";
 import { showSlug } from "@/lib/types";
@@ -272,7 +273,7 @@ const addFromTmdb = async (r: TmdbRow) => {
 
                     {nothingFound && (
                       <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                        No results for “{debounced}”.
+                        {loadFailed(local) ? "Search isn't working right now. Please try again in a moment." : <>No results for “{debounced}”.</>}
                       </p>
                     )}
                   </>

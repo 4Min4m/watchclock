@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { addDays, format, isSameDay } from "date-fns";
 import { Check } from "lucide-react";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -83,8 +85,8 @@ export function MovieCalendar() {
             <div key={i} className="h-[74px] rounded-xl bg-surface" />
           ))}
         </div>
-      ) : q.isError ? (
-        <p className="text-sm text-muted-foreground">Couldn't load releases.</p>
+      ) : loadFailed(q) ? (
+        <LoadError what="movie releases" error={q.error} />
       ) : groups.upcoming.length === 0 && groups.recent.length === 0 ? (
         <div className="rounded-[14px] border border-border p-10 text-center">
           <h3 className="text-lg font-bold">No releases coming up</h3>

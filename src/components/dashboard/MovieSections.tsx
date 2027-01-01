@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Check, Clock, Film, Loader2, Play } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -65,6 +67,8 @@ export function MovieSections({ userId }: { userId?: string }) {
       </div>
     );
   }
+
+  if (loadFailed(collection)) return <LoadError what="your movies" error={collection.error} />;
 
   if (items.length === 0) {
     return <MovieEmptyState />;

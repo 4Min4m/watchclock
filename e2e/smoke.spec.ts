@@ -289,6 +289,7 @@ test("moderation and admin: block and report a profile, admin clears it, sees th
   await page.goto("/admin?tab=moderation");
   await expect(page.getByText("Buy followers at example.com")).toBeVisible();
   await page.getByRole("button", { name: "Clear profile" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear profile" }).click();
   await expect(page.getByText("No open reports.")).toBeVisible();
   expect(sql(`select coalesce(bio, '(null)') from public.profiles where id = '00000000-0000-0000-0000-00000000e2e2'`)).toBe("(null)");
 
@@ -310,6 +311,30 @@ test("moderation and admin: block and report a profile, admin clears it, sees th
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("Announcement deleted")).toBeVisible();
   expect(Number(sql(`select count(*) from public.activities where kind = 'posted_global'`))).toBe(before - 1);
+});
+
+test("an outage says so instead of showing an empty library, and Try again recovers", async () => {
+  await page.route("**/rest/v1/**", (r) => r.fulfill({ status: 503, body: "Service Unavailable" }));
+  await page.goto("/watchlist");
+  await expect(page.getByText("Couldn't load your library")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Your shows and history are safe")).toBeVisible();
+  await expect(page.getByText("0 titles tracked")).toHaveCount(0);
+  await page.unroute("**/rest/v1/**");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText(/titles? tracked/)).toBeVisible();
+});
+
+test("offline: the installed app opens its own offline page, and loads again when connected", async ({ browser }) => {
+  const context = await browser.newContext();
+  const visitor = await context.newPage();
+  await visitor.goto("/terms");
+  await visitor.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await visitor.goto("/about");
+  await expect(visitor.getByRole("heading", { name: "You're offline" })).toBeVisible();
+  await context.setOffline(false);
+  await expect(visitor.getByRole("heading", { name: "Common questions" })).toBeVisible();
+  await context.close();
 });
 
 test("report a problem: a user writes, the admin reads it in Moderation and resolves it", async ({ browser }) => {

@@ -9,6 +9,8 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { UniversalSearch } from "@/components/layout/UniversalSearch";
 import { OpenSearchProvider } from "@/components/layout/search-context";
+import { Logo } from "@/components/brand/Logo";
+import { isServiceError } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
 
@@ -41,7 +43,15 @@ export const Route = createFileRoute("/_app")({
     middlewares: [retainSearchParams(["mode"])],
   },
   beforeLoad: async ({ location }) => {
-    const { data: { session } } = await supabase.auth.getSession();
+    // An expired session is renewed here. If the service is down that fails (or takes half a minute):
+    // say so, instead of a blank page and then the login form, as if they had been signed out.
+    const { data: { session }, error } = await Promise.race([
+      supabase.auth.getSession(),
+      new Promise<never>((_, reject) => setTimeout(
+        () => reject(Object.assign(new Error("Session check timed out"), { name: "ServiceTimeout" })), 12_000,
+      )),
+    ]);
+    if (!session && isServiceError(error)) throw error;
     if (!session) {
       throw redirect({
         to: "/login",
@@ -49,8 +59,17 @@ export const Route = createFileRoute("/_app")({
       });
     }
   },
+  pendingComponent: Splash,
   component: AppLayout,
 });
+
+function Splash() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background" role="status" aria-label="Loading">
+      <Logo className="h-12 w-12 animate-pulse" />
+    </div>
+  );
+}
 
 function AppLayout() {
   const { mode } = Route.useSearch();

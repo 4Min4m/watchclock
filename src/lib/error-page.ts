@@ -1,30 +1,31 @@
+/** Plain HTML for when the server can't render the app at all: no scripts or styles from the build. */
 export function renderErrorPage(): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>This page didn't load</title>
+    <title>Something went wrong — WatchClock</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
     <style>
-      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #fafafa; color: #111; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
-      .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; }
-      h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
-      p { color: #4b5563; margin: 0 0 1.5rem; }
-      .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
-      a, button { padding: 0.5rem 1rem; border-radius: 0.375rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
-      .primary { background: #111; color: #fff; }
-      .secondary { background: #fff; color: #111; border-color: #d1d5db; }
+      body { font: 15px/1.6 system-ui, -apple-system, sans-serif; background: #0e0e10; color: #e9e9ea; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; box-sizing: border-box; }
+      main { max-width: 26rem; text-align: center; }
+      .name { font-weight: 700; } .name b { color: #d9a954; }
+      h1 { font-size: 1.75rem; margin: 1.5rem 0 0.5rem; }
+      p { color: #a9a9b0; margin: 0 0 1.75rem; }
+      a { color: #d9a954; }
+      .actions a { display: inline-block; margin: 0.25rem; padding: 0.6rem 1.2rem; border-radius: 0.6rem; border: 1px solid #3a3a40; color: #e9e9ea; text-decoration: none; }
+      .actions .primary { background: #d9a954; border-color: #d9a954; color: #0e0e10; font-weight: 600; }
     </style>
   </head>
   <body>
-    <div class="card">
-      <h1>This page didn't load</h1>
-      <p>Something went wrong on our end. You can try refreshing or head back home.</p>
-      <div class="actions">
-        <button class="primary" onclick="location.reload()">Try again</button>
-        <a class="secondary" href="/">Go home</a>
-      </div>
-    </div>
+    <main>
+      <div class="name">Watch<b>Clock</b></div>
+      <h1>We'll be right back</h1>
+      <p>This page didn't load. Your shows and history are safe. Please try again in a few minutes.</p>
+      <div class="actions"><a class="primary" href="">Try again</a><a href="/">Go home</a></div>
+      <p style="margin-top:1.75rem">Still broken? <a href="mailto:watchclockapp@gmail.com">Tell us</a></p>
+    </main>
   </body>
 </html>`;
 }

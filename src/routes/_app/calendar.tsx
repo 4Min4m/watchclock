@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { addDays, format, isSameDay, startOfWeek } from "date-fns";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -152,6 +154,8 @@ function CalendarPage() {
         >
           {q.isLoading ? (
             <AgendaSkeleton />
+          ) : loadFailed(q) ? (
+            <LoadError what="your calendar" error={q.error} />
           ) : weekCount === 0 ? (
             <div className="rounded-[14px] border border-border p-10 text-center">
               <h3 className="text-lg font-bold">Quiet week ahead</h3>

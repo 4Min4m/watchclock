@@ -2,6 +2,8 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { Film, Undo2 } from "lucide-react";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -79,6 +81,7 @@ export function MovieHistory() {
   const groups = groupByDay(rows);
 
   if (q.isLoading) return <HistorySkeleton />;
+  if (loadFailed(q)) return <LoadError what="your movie history" error={q.error} />;
 
   if (groups.length === 0) {
     return (

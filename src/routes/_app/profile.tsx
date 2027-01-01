@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -57,6 +59,14 @@ function ProfilePage() {
     return (
       <div className="mx-auto max-w-3xl px-6 py-14">
         <div className="h-72 animate-pulse rounded-3xl bg-muted" />
+      </div>
+    );
+  }
+  const failed = [username ? byUsername : byId, stats, favorites].find((q) => loadFailed(q));
+  if (failed) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-14">
+        <LoadError what={username ? "this profile" : "your profile"} error={failed.error} />
       </div>
     );
   }

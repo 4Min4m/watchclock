@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>You're offline — WatchClock</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0E0E10" />
+    <!-- Served by sw.js without a connection: everything must be in this file. Bump CACHE there after edits. -->
+    <style>
+      body { font: 15px/1.6 system-ui, -apple-system, sans-serif; background: #0e0e10; color: #e9e9ea; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; box-sizing: border-box; }
+      main { max-width: 24rem; text-align: center; }
+      .name { font-weight: 700; } .name b { color: #d9a954; }
+      h1 { font-size: 1.75rem; margin: 1.5rem 0 0.5rem; }
+      p { color: #a9a9b0; margin: 0 0 1.75rem; }
+      button { font: inherit; font-weight: 600; padding: 0.6rem 1.2rem; border-radius: 0.6rem; border: 0; background: #d9a954; color: #0e0e10; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="name">Watch<b>Clock</b></div>
+      <h1>You're offline</h1>
+      <p>Your shows and history are safe. This page loads by itself when you're connected again.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+    <script>addEventListener("online", () => location.reload());</script>
+  </body>
+</html>

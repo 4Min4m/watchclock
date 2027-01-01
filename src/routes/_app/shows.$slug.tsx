@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -329,6 +331,15 @@ function ShowDetail() {
     return (
       <div className="min-h-screen p-10">
         <div className="h-96 animate-pulse rounded-3xl bg-muted" />
+      </div>
+    );
+  }
+  // Without the watched list every episode would look unwatched, and ticking one would log it twice.
+  const failed = [showQ, seasonsQ, episodesQ, watchedQ].find((q) => loadFailed(q));
+  if (failed) {
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-24">
+        <LoadError what="this title" error={failed.error} />
       </div>
     );
   }

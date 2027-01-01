@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Tv, Clock, Trophy, Film } from "lucide-react";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { formatWatchTime, formatCount } from "@/lib/format";
 import type { AppMode } from "@/routes/_app";
@@ -50,6 +51,9 @@ export function StatsStrip({ userId, mode }: { userId?: string; mode: AppMode })
       </div>
     );
   }
+
+  // Zeros would look like lost history; the section below says what is wrong.
+  if (loadFailed(q)) return null;
 
   const s = q.data ?? {
     stat_episodes: 0, stat_minutes: 0, stat_completed: 0,

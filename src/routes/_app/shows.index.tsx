@@ -1,6 +1,8 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Globe, Search, SearchX, Sparkles, TrendingUp, Tv, Film } from "lucide-react";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { useAuth } from "@/lib/auth";
 import { PageHeader, SectionHeader } from "@/components/layout/PageHeader";
 import { ShowCard } from "@/components/media/ShowCard";
@@ -211,13 +213,8 @@ function ShowsDirectory() {
               <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
-        ) : catalog.isError ? (
-          <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-            Couldn't load the catalog.{" "}
-            <button type="button" className="underline" onClick={() => catalog.refetch()}>
-              Try again
-            </button>
-          </div>
+        ) : loadFailed(catalog) ? (
+          <LoadError what="the catalog" error={catalog.error} />
         ) : visible.length ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {visible.map((s, i) => (

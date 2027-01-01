@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Bookmark, Check, Loader2, Play, Star, Trash2 } from "lucide-react";
@@ -110,6 +112,14 @@ export function MovieDetail({
     watchlistStatus && watchlistStatus in WATCHLIST_STATUS_LABEL
       ? WATCHLIST_STATUS_LABEL[watchlistStatus as keyof typeof WATCHLIST_STATUS_LABEL]
       : null;
+
+  if (loadFailed(watchesQ)) {
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-24">
+        <LoadError what="this movie" error={watchesQ.error} />
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-screen">
