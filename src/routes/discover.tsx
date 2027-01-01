@@ -1,23 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Star, Tv, Film, ArrowRight } from "lucide-react";
+import { canonical, seo } from "@/lib/seo";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/button";
+import { useTrending } from "@/lib/trending";
 
 export const Route = createFileRoute("/discover")({
   // Server-rendered (audit M9): crawlers and link previews get the content, not an empty shell.
   head: () => ({
-    meta: [
-      { title: "Discover — Watch'Clock" },
-      {
-        name: "description",
-        content:
-          "What's trending in TV and movies this week, powered by TMDB — sign in to build a personal watchlist from it.",
-      },
-    ],
+    meta: seo({
+      title: "Discover",
+      description:
+        "The TV shows and movies everyone is watching this week. Save the ones you like to your own list.",
+    }),
     links: [
+      ...canonical("/discover"),
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -28,32 +27,6 @@ export const Route = createFileRoute("/discover")({
   }),
   component: DiscoverPage,
 });
-
-interface TrendingItem {
-  tmdb_id: number;
-  type: "tv" | "movie";
-  name: string;
-  year: string;
-  poster_path: string;
-  overview: string;
-  rating: number | null;
-}
-
-/** Public — no session required, since this renders for signed-out visitors. */
-function useTrending() {
-  return useQuery({
-    queryKey: ["public-trending"],
-    staleTime: 30 * 60_000,
-    queryFn: async () => {
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/public-trending`,
-      );
-      if (!res.ok) throw new Error(`${res.status}`);
-      const json = await res.json();
-      return (json.results ?? []) as TrendingItem[];
-    },
-  });
-}
 
 function DiscoverPage() {
   const trending = useTrending();
@@ -73,8 +46,8 @@ function DiscoverPage() {
             Find your next <em className="italic text-primary">obsession</em>.
           </h1>
           <p className="mt-4 max-w-xl text-lg text-muted-foreground">
-            What's trending across TV and film this week — refreshed from
-            TMDB. Sign in to save anything here straight to your watchlist.
+            The shows and movies everyone is watching this week. See something
+            you like? Save it to your list.
           </p>
         </div>
       </section>
@@ -88,8 +61,8 @@ function DiscoverPage() {
           </div>
         ) : items.length === 0 ? (
           <div className="rounded-2xl border border-border/60 bg-[var(--surface)] p-12 text-center text-muted-foreground">
-            Trending titles are taking a moment to load — try refreshing, or
-            head straight to sign-in to browse the full catalog.
+            We couldn't load this week's titles. Try refreshing the page in a
+            moment.
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
@@ -103,6 +76,7 @@ function DiscoverPage() {
               >
                 <Link
                   to="/login"
+                  search={{ mode: "signup" }}
                   className="group block overflow-hidden rounded-xl border border-border/60 bg-[var(--surface)] transition-all hover:border-primary/40"
                 >
                   <div className="relative aspect-[2/3] overflow-hidden">
@@ -139,8 +113,8 @@ function DiscoverPage() {
 
         <div className="mt-16 text-center">
           <Button asChild size="lg" className="h-13 rounded-full px-8 font-semibold">
-            <Link to="/login">
-              Unlock personalized discovery
+            <Link to="/login" search={{ mode: "signup" }}>
+              Start your list
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>

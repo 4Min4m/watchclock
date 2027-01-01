@@ -58,7 +58,7 @@ export const Route = createFileRoute("/title/$slug")({
     const path = `/title/${showSlug(show)}`;
     const kind = show.type === "movie" ? "movie" : "TV show";
     const description =
-      (show.overview?.trim() ? truncate(show.overview.trim(), 155) : `Track ${show.name} on Watch'Clock.`);
+      (show.overview?.trim() ? truncate(show.overview.trim(), 155) : `Track ${show.name} on WatchClock.`);
     const ld: Record<string, unknown> = {
       "@context": "https://schema.org",
       "@type": show.type === "movie" ? "Movie" : "TVSeries",
@@ -148,7 +148,7 @@ function TitlePage() {
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link to="/login" search={{ redirect: `/shows/${slug}` }}>Sign up free to track it</Link>
+                  <Link to="/login" search={{ redirect: `/shows/${slug}`, mode: "signup" }}>Sign up free to track it</Link>
                 </Button>
               )}
               {show.type === "tv" && realSeasons.length > 0 && (

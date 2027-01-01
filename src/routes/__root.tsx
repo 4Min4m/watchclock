@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AuthProvider } from "../lib/auth";
+import { siteUrl } from "../lib/seo";
 import { Toaster } from "../components/ui/sonner";
 import { AnalyticsConsentBanner } from "../components/layout/AnalyticsConsentBanner";
 import { AlertTriangle, Home, RotateCw } from "lucide-react";
@@ -114,12 +115,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Watch'Clock — Your cinematic TV companion" },
+      { title: "WatchClock — TV & movie tracker" },
       { name: "description", content: "Track TV shows and movies: what's up next, a calendar with exact air times in your time zone, stats and friends. Free, no ads." },
-      { name: "author", content: "Watch'Clock" },
-      { property: "og:title", content: "Watch'Clock — Your cinematic TV companion" },
-      { property: "og:description", content: "Track, discover and discuss TV shows in a beautifully cinematic interface." },
+      { name: "author", content: "WatchClock" },
+      { property: "og:title", content: "WatchClock — TV & movie tracker" },
+      { property: "og:description", content: "Know what's up next, when it airs in your time zone, and what your friends are watching. Free, no ads." },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "WatchClock" },
+      // Pages that use seo() override these with their own.
+      { property: "og:image", content: siteUrl("/og-image.png") },
+      { name: "twitter:image", content: siteUrl("/og-image.png") },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "theme-color", content: "#0E0E10" },
       // iOS Safari ignores the web manifest's install prompt entirely — these
@@ -127,7 +132,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // use a sensible title/status bar there.
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { name: "apple-mobile-web-app-title", content: "Watch'Clock" },
+      { name: "apple-mobile-web-app-title", content: "WatchClock" },
     ],
     links: [
       // App/body type (Manrope) + numerals/codes/labels (JetBrains Mono),

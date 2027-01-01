@@ -1,6 +1,6 @@
 {
-  "name": "Watch'Clock — Your cinematic TV companion",
-  "short_name": "Watch'Clock",
+  "name": "WatchClock — TV & movie tracker",
+  "short_name": "WatchClock",
   "description": "Track TV shows and movies, never miss a premiere, and pick up exactly where you left off.",
   "start_url": "/dashboard",
   "id": "/dashboard",

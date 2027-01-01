@@ -1,6 +1,8 @@
 # WatchClock — working rules for Claude sessions
 
-TV/movie tracker for people leaving TV Time. Private repo `4Min4m/watchclock`.
+TV & movie tracker (TV Time exports can still be imported). **Public** repo `4Min4m/watchclock`:
+never commit secrets, user data or schema dumps. The name is **WatchClock**, no apostrophe; in the UI
+use `<Wordmark />` for the styled version.
 Start every session by reading this file, then the newest `docs/handoff-*.md`.
 
 ## Stack

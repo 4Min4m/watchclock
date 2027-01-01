@@ -8,6 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { resolveAvatar } from "@/lib/avatars";
 import { TmdbAttributionCompact } from "@/components/brand/TmdbAttribution";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { Logo } from "@/components/brand/Logo";
 import { useOpenSearch } from "@/components/layout/search-context";
 import { useOwnProfile } from "@/components/profile/hooks";
@@ -81,7 +82,7 @@ function DesktopRail({ pathname }: { pathname: string }) {
       <Link to="/dashboard" className="mb-6 flex items-center gap-2.5 px-2">
         <Logo className="h-[26px] w-[26px]" />
         <span className="text-[15px] font-bold tracking-tight">
-          Watch<span className="text-primary">'</span>Clock
+          <Wordmark />
         </span>
       </Link>
 

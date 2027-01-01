@@ -82,7 +82,7 @@ function ProfilePage() {
       <PageHeader
         eyebrow={isSelf ? "Account" : "Member"}
         title={isSelf ? "Your profile" : displayName}
-        subtitle={isSelf ? "How you appear across Watch'Clock." : undefined}
+        subtitle={isSelf ? "How you appear across WatchClock." : undefined}
       />
 
       <motion.div

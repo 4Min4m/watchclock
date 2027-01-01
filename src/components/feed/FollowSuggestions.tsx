@@ -82,7 +82,9 @@ export function FollowSuggestions() {
                       {s.shared_shows > 1 && ` +${s.shared_shows - 1}`}
                     </>
                   ) : (
-                    "Active on WatchClock"
+                    s.stat_episodes > 0
+                      ? `${s.stat_episodes.toLocaleString("en")} episode${s.stat_episodes === 1 ? "" : "s"} watched`
+                      : "Tracks movies"
                   )}
                 </div>
               </div>

@@ -30,7 +30,7 @@ interface SeoInput {
  * `head` renders the tags server-side, which is what actually gets indexed.
  */
 export function seo({ title, description, image, noindex }: SeoInput) {
-  const fullTitle = title ? `${title} — ${SITE_NAME}` : `${SITE_NAME} — Your cinematic TV tracker`;
+  const fullTitle = title ? `${title} — ${SITE_NAME}` : `${SITE_NAME} — TV & movie tracker`;
   const desc = description ?? DEFAULT_DESCRIPTION;
   const img = image ?? `${SITE_URL}/og-image.png`;
 

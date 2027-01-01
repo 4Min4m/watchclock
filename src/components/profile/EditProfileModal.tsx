@@ -131,7 +131,7 @@ export function EditProfileModal({
             <Input
               id="displayName" value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="How you appear on Watch'Clock"
+              placeholder="How you appear on WatchClock"
               className="bg-background/50"
             />
             {nameError && <p className="text-[11px] text-destructive">{nameError}</p>}

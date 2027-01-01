@@ -4,15 +4,16 @@ import {
   ArrowRight,
   ListVideo,
   CalendarDays,
-  RefreshCw,
+  Users,
   Film,
   Search,
   Check,
   Tv,
 } from "lucide-react";
+import { canonical, seo } from "@/lib/seo";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
-import { AppMockup } from "@/components/marketing/AppMockup";
+import { UpNextPreview } from "@/components/marketing/UpNextPreview";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 
@@ -36,16 +37,13 @@ export const Route = createFileRoute("/")({
     if (session) throw redirect({ to: "/dashboard" });
   },
   head: () => ({
-    meta: [
-      { title: "Watch'Clock — pick up exactly where you left off" },
-      {
-        name: "description",
-        content:
-          "Track TV shows and movies: what's up next, a calendar with exact air times in your time zone, stats and friends. Free, no ads.",
-      },
-    ],
+    meta: seo({
+      description:
+        "Track TV shows and movies: what's up next, a calendar with exact air times in your time zone, stats and friends. Free, no ads.",
+    }),
     scripts: [{ children: SIGNED_IN_REDIRECT }],
     links: [
+      ...canonical("/"),
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -64,14 +62,14 @@ const SUPPORTING = [
     desc: "Every new episode from your library, with exact air times in your own time zone — not buried in a general TV guide.",
   },
   {
-    icon: RefreshCw,
-    title: "Nothing to keep in sync",
-    desc: "Mark an episode watched on one device, see it everywhere else immediately.",
+    icon: Users,
+    title: "Better with friends",
+    desc: "Follow people to see what they're watching, and talk about an episode right after it ends.",
   },
   {
     icon: Film,
-    title: "TV and movies, one library",
-    desc: "Full seasons or a one-off film — tracked the same way, side by side.",
+    title: "Movies too",
+    desc: "Log every film you see and rate it, right next to your shows.",
   },
 ];
 
@@ -141,7 +139,7 @@ function Landing() {
                 size="lg"
                 className="h-14 rounded-full px-8 text-base font-semibold"
               >
-                <Link to="/login">
+                <Link to="/login" search={{ mode: "signup" }}>
                   Start tracking
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </Link>
@@ -162,7 +160,7 @@ function Landing() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.2 }}
           >
-            <AppMockup className="mx-auto max-w-sm md:ml-auto md:mr-0" />
+            <UpNextPreview className="mx-auto max-w-md md:ml-auto md:mr-0" />
           </motion.div>
         </div>
       </section>
@@ -267,8 +265,8 @@ function Landing() {
           size="lg"
           className="mt-8 h-14 rounded-full px-8 text-base font-semibold"
         >
-          <Link to="/login">
-            Get started free
+          <Link to="/login" search={{ mode: "signup" }}>
+            Sign up free
             <ArrowRight className="ml-2 h-5 w-5" />
           </Link>
         </Button>

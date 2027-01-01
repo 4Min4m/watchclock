@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * Browser Supabase client for the Watch'Clock SPA.
+ * Browser Supabase client for the WatchClock SPA.
  *
  * Security model: this client only ever holds the publishable (anon) key.
  * Every table the app touches is protected by RLS (read-all catalog,

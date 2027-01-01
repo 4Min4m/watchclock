@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { Logo } from "@/components/brand/Logo";
 import { toast } from "sonner";
 import { seo } from "@/lib/seo";
@@ -75,7 +76,7 @@ function ResetPasswordPage() {
             <Logo className="h-9 w-9" glow />
             <div>
               <div className="text-lg font-semibold tracking-tight">
-                Watch<span className="text-primary">'</span>Clock
+                <Wordmark />
               </div>
               <div className="text-[11px] uppercase tracking-widest text-muted-foreground">
                 Set a new password
