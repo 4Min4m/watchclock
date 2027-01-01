@@ -9,8 +9,12 @@ export function EmptyFeed() {
 
   return (
     <div className="space-y-6">
-      {/* Show follow suggestions prominently when feed is empty */}
-      {user && <FollowSuggestions />}
+      {/* Small screens only: on large ones the feed's side column shows them */}
+      {user && (
+        <div className="lg:hidden">
+          <FollowSuggestions />
+        </div>
+      )}
 
       <div className="rounded-3xl border border-border bg-card p-10 text-center">
         <Sparkles className="mx-auto h-8 w-8 text-primary" />

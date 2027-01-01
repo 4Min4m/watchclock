@@ -76,8 +76,14 @@ export function FollowSuggestions() {
                   {s.display_name}
                 </Link>
                 <div className="truncate text-[10px] text-muted-foreground">
-                  Both watch {s.sample_show}
-                  {s.shared_shows > 1 && ` +${s.shared_shows - 1}`}
+                  {s.sample_show ? (
+                    <>
+                      Both watch {s.sample_show}
+                      {s.shared_shows > 1 && ` +${s.shared_shows - 1}`}
+                    </>
+                  ) : (
+                    "Active on WatchClock"
+                  )}
                 </div>
               </div>
               <Button

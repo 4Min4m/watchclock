@@ -7,7 +7,7 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { zipSync } from "npm:fflate@0.8.2";
 import { Buffer } from "node:buffer";
-import { MAX_CSV_BYTES, MAX_ZIP_ENTRIES, parseTvTimeExport } from "./parser.ts";
+import { checkUpload, MAX_CSV_BYTES, MAX_LOOSE_FILES, MAX_ZIP_ENTRIES, parseTvTimeExport, parseTvTimeUpload } from "./parser.ts";
 
 function makeZip(files: Record<string, string>): Buffer {
   const encoded: Record<string, Uint8Array> = {};
@@ -311,4 +311,120 @@ Deno.test("movies: movie rows in a ratings file are reported (not imported yet)"
     "ratings.csv": "entity_type,tv_show_id,tv_show_name,rating\nmovie,1,Arrival,8\n",
   }));
   assertEquals(result.errors.map((e) => e.reason), ["Movie rows in this file (follows/ratings) are not imported yet"]);
+});
+
+// ---------------------------------------------------------------------------
+// The real 2026 files. The v2 header is the column list production recorded for
+// tracking-prod-records-v2.csv (import_row_errors, sorted); values are made up.
+// ---------------------------------------------------------------------------
+const V2_COLUMNS = ("bulk_type,created_at,ep_id,ep_no,ep_watch_count,episode_id,episode_number,followed_at,gsi,is_archived," +
+  "is_followed,is_for_later,is_special,is_unitary,key,most_recent_ep_watched,movie_watch_count,rewatch_count,runtime,s_id,s_no," +
+  "season_number,series_follow_count,series_name,total_movies_runtime,total_series_runtime,updated_at,user_id,uuid").split(",");
+const v2 = (...rows: Array<Record<string, string | number>>) =>
+  [V2_COLUMNS.join(","), ...rows.map((r) => V2_COLUMNS.map((c) => r[c] ?? "").join(","))].join("\n") + "\n";
+const file = (name: string, text: string) => ({ name, data: new TextEncoder().encode(text) });
+const V2 = "tracking-prod-records-v2.csv";
+const V1 = "tracking-prod-records.csv";
+
+Deno.test("v2: both season/episode column pairs, rewatch rows and follows are read; counters are not errors", async () => {
+  const r = await parseTvTimeUpload([file(V2, v2(
+    { key: "user-series-71", s_id: 71, series_name: "Harbor Lights", created_at: "2024-01-03 19:00:00", is_followed: "true", is_archived: "false" },
+    { key: "user-series-72", s_id: 72, series_name: "Old One", created_at: "2023-01-03 19:00:00", is_followed: "true", is_archived: "true" },
+    { key: "user-series-73", s_id: 73, series_name: "Not Followed", created_at: "2023-01-03 19:00:00", is_followed: "false" },
+    { key: "watch-episode-71-1-1", s_id: 71, series_name: "Harbor Lights", s_no: 1, ep_no: 1, ep_id: 901, created_at: "2024-01-05 20:10:00" },
+    { key: "rewatch-episode-71-1-1", s_id: 71, series_name: "Harbor Lights", s_no: 1, ep_no: 1, ep_id: 901, created_at: "2025-02-01 22:00:00" },
+    { key: "watch-episode-71-2-1", s_id: 71, series_name: "Harbor Lights", season_number: 2, episode_number: 1, episode_id: 902, created_at: "2024-03-02 20:00:00" },
+    { key: "tracking-stats", total_series_runtime: 5000, created_at: "2024-03-02 20:00:00" },
+  ))]);
+  assertEquals(r.errors, []);
+  assertEquals(r.watches.map((w) => [w.showTvdbId, w.episodeTvdbId, w.seasonNumber, w.episodeNumber, w.watchedAt]), [
+    [71, 901, 1, 1, "2024-01-05T20:10:00.000Z"],
+    [71, 901, 1, 1, "2025-02-01T22:00:00.000Z"],
+    [71, 902, 2, 1, "2024-03-02T20:00:00.000Z"],
+  ]);
+  assertEquals(r.follows.map((f) => [f.showTvdbId, f.archived]), [[71, false], [72, true]]);
+});
+
+Deno.test("v2: rewatch_count is used only when the episode has no rewatch rows of its own", async () => {
+  const ep = (key: string, e: number, at: string, rewatch_count: number | string = "") =>
+    ({ key, s_id: 71, series_name: "X", s_no: 1, ep_no: e, created_at: at, rewatch_count });
+  const r = await parseTvTimeUpload([file(V2, v2(
+    ep("watch-episode-a", 1, "2024-01-01 10:00:00", 1),
+    ep("rewatch-episode-a", 1, "2024-06-01 10:00:00"),
+    ep("watch-episode-b", 2, "2024-01-02 10:00:00", 1),
+  ))]);
+  assertEquals(r.watches.map((w) => `${w.episodeNumber} ${w.watchedAt}`).sort(), [
+    "1 2024-01-01T10:00:00.000Z", "1 2024-06-01T10:00:00.000Z",
+    "2 2024-01-02T10:00:00.000Z", "2 2024-01-02T10:00:01.000Z",
+  ]);
+});
+
+const V1_CSV =
+  "type,entity_type,uuid,movie_name,release_date,created_at,s_id,series_name,season_number,episode_number\n" +
+  "watch,movie,u1,Arrival,2016-11-11 00:00:00,2024-01-01 10:00:00,,,,\n" +
+  "rewatch,movie,u1,Arrival,2016-11-11 00:00:00,2024-05-01 10:00:00,,,,\n" +
+  "towatch,movie,u2,Dune,2021-10-22 00:00:00,2024-01-01 10:00:00,,,,\n" +
+  "follow,movie,u3,Heat,0001-01-01 00:00:00,2024-01-01 10:00:00,,,,\n" +
+  "watch,movie,u4,Unknown Date,0001-01-01 00:00:00,2024-02-01 10:00:00,,,,\n" +
+  "watch,episode,u5,,,2024-01-05 20:10:09,71,Harbor Lights,1,1\n" +
+  "mystery,movie,u6,Alien,1979-05-25 00:00:00,2024-02-01 10:00:00,,,,\n";
+
+Deno.test("v1: saved or followed movies are not watches; the release year is kept; unknown types are reported", async () => {
+  const r = await parseTvTimeUpload([file(V1, V1_CSV)]);
+  assertEquals(r.movieWatches.map((m) => m.movieName), ["Arrival (2016)", "Arrival (2016)", "Unknown Date"]);
+  assertEquals(r.watches.length, 1); // no v2 file: v1's episodes are used
+  assertEquals(r.errors.map((e) => e.reason), ["Unsupported type 'mystery'; row skipped"]);
+});
+
+Deno.test("v1 + v2: episodes come from v2 only, in any file order, loose or zipped", async () => {
+  const v2csv = v2({ key: "watch-episode-71-1-1", s_id: 71, series_name: "Harbor Lights", s_no: 1, ep_no: 1, created_at: "2024-01-05 20:10:00" });
+  for (const r of [
+    await parseTvTimeUpload([file(V1, V1_CSV), file(V2, v2csv)]),
+    await parseTvTimeUpload([file(V2, v2csv), file(V1, V1_CSV)]),
+    await parseTvTimeUpload([{ name: "export.zip", data: makeZip({ [V1]: V1_CSV, [V2]: v2csv }) }]),
+  ]) {
+    assertEquals(r.watches.map((w) => w.watchedAt), ["2024-01-05T20:10:00.000Z"]);
+    assertEquals(r.movieWatches.length, 3);
+  }
+});
+
+Deno.test("comments and votes are not watches or follows, and don't fill the error log", async () => {
+  const r = await parseTvTimeExport(makeZip({
+    "comments-prod-comments.csv": "uuid,episode_id,show_id,created_at,text\nu,5,71,2024-01-01 10:00:00,hi\nu,,,2024-01-01 10:00:00,hi\n",
+    "ratings-live-votes.csv": "uuid,show_id,episode_id,vote_key,created_at\nu,71,5,3,2024-01-01 10:00:00\n",
+  }));
+  assertEquals([r.watches.length, r.follows.length, r.errors.length], [0, 0, 0]);
+});
+
+Deno.test("app export: tvtime-movies-<date>.csv holds movies, not shows to follow", async () => {
+  const r = await parseTvTimeUpload([file("tvtime-movies-2026-07-06.csv",
+    "uuid,imdb_id,title,year,created_at,is_watched,watched_at\n" +
+    "u1,tt2543164,Arrival,2016,2024-01-01 10:00:00,true,2024-01-02 10:00:00\n" +
+    "u2,tt1160419,Dune,2021,2024-01-01 10:00:00,false,\n")]);
+  assertEquals(r.movieWatches, [{ tvtimeMovieId: null, movieName: "Arrival (2016)", watchedAt: "2024-01-02T10:00:00.000Z" }]);
+  assertEquals([r.follows.length, r.errors.length], [0, 0]);
+});
+
+Deno.test("loose files: a browser-renamed copy and a renamed file still import", async () => {
+  const csv = v2({ key: "watch-episode-71-1-1", s_id: 71, series_name: "X", s_no: 1, ep_no: 1, created_at: "2024-01-05 20:10:00" });
+  for (const name of ["tracking-prod-records-v2 (1).csv", "my shows.CSV"]) {
+    assertEquals((await parseTvTimeUpload([file(name, csv)])).watches.length, 1, name);
+  }
+});
+
+Deno.test("loose files: refused uploads say why", async () => {
+  const ok = file("seen_episode.csv", HEADER + ROW);
+  const zip = { name: "export.zip", data: makeZip({ "seen_episode.csv": HEADER + ROW }) };
+  assertEquals(checkUpload([ok]), null);
+  assertEquals(checkUpload([zip]), null);
+  const says = (files: Parameters<typeof checkUpload>[0], text: string) => assertEquals(checkUpload(files)?.includes(text), true, text);
+  says([], "No file received");
+  says([ok, zip], "not both together");
+  says([file("empty.csv", "")], "is empty");
+  says([file("photo.jpg", "x")], "not a zip or CSV file");
+  says([{ name: "fake.csv", data: new Uint8Array([0x89, 0x50, 0, 0, 1]) }], "not a zip or CSV file");
+  says(Array.from({ length: MAX_LOOSE_FILES + 1 }, () => ok), "at most 50 files");
+  const half = { name: "big.csv", data: new Uint8Array(MAX_CSV_BYTES / 2 + 1).fill(65) };
+  says([half, half], "more than the 100 MB");
+  await assertRejects(() => parseTvTimeUpload([file("budget.csv", "a,b\n1,2\n")]), Error, "nothing to import in this file");
 });

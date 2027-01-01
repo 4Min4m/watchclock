@@ -2,12 +2,12 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  Upload,
+  ListVideo,
   CalendarDays,
   RefreshCw,
   Film,
-  FileDown,
-  FolderInput,
+  Search,
+  Check,
   Tv,
 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -41,7 +41,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Migrate your entire TV Time library in one file, then track episodes, movies and premieres with a release calendar built to keep up.",
+          "Track TV shows and movies: what's up next, a calendar with exact air times in your time zone, stats and friends. Free, no ads.",
       },
     ],
     scripts: [{ children: SIGNED_IN_REDIRECT }],
@@ -61,7 +61,7 @@ const SUPPORTING = [
   {
     icon: CalendarDays,
     title: "A calendar that knows your shows",
-    desc: "Every premiere and finale from your library, laid out by week — not buried in a general TV guide.",
+    desc: "Every new episode from your library, with exact air times in your own time zone — not buried in a general TV guide.",
   },
   {
     icon: RefreshCw,
@@ -77,14 +77,14 @@ const SUPPORTING = [
 
 const STEPS = [
   {
-    icon: FileDown,
-    title: "Export your TV Time data",
-    desc: "TV Time's own settings menu lets you request a full export of your history — it lands in your inbox as a .zip.",
+    icon: Search,
+    title: "Add what you're watching",
+    desc: "Search the catalog, or browse what's popular, and add shows and movies to your library.",
   },
   {
-    icon: FolderInput,
-    title: "Drop it into Watch'Clock",
-    desc: "Upload the export and we rebuild your shows, episodes, watch history and watchlist against TMDB — no manual re-entry.",
+    icon: Check,
+    title: "Mark where you are",
+    desc: "Tick off an episode or a whole season at once. Your progress and stats fill in from there.",
   },
   {
     icon: Tv,
@@ -125,9 +125,9 @@ function Landing() {
               transition={{ duration: 0.6, delay: 0.15 }}
               className="mt-6 max-w-lg text-lg leading-relaxed text-muted-foreground"
             >
-              Watch'Clock rebuilds your entire TV Time history from one export
-              file, then keeps you moving — a release calendar built from your
-              own shows, and nothing left to babysit.
+              WatchClock remembers where you are in every show, tells you what's
+              next and when it airs in your time zone, and keeps your movies in
+              the same place.
             </motion.p>
 
             <motion.div
@@ -142,7 +142,7 @@ function Landing() {
                 className="h-14 rounded-full px-8 text-base font-semibold"
               >
                 <Link to="/login">
-                  Import your library
+                  Start tracking
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </Link>
               </Button>
@@ -179,23 +179,22 @@ function Landing() {
             className="rounded-3xl border border-border bg-surface p-8 md:p-10"
           >
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary">
-              <Upload className="h-5 w-5" />
+              <ListVideo className="h-5 w-5" />
             </div>
             <h2 className="font-display mt-6 text-3xl font-semibold tracking-tight md:text-4xl">
-              One file. Your whole library, back.
+              Always know what's up next.
             </h2>
             <p className="mt-4 max-w-md leading-relaxed text-muted-foreground">
-              Request your data export from TV Time and drop the file in —
-              Watch'Clock reconstructs every show, episode, watch and
-              watchlist entry against TMDB metadata. Nothing typed by hand.
+              Up Next lines up the next episode of every show you're
+              watching. Mark it watched and the following one takes its place,
+              with your stats kept up to date along the way.
             </p>
-            <Link
-              to="/about"
-              className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-            >
-              How the import works
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <p className="mt-6 text-sm text-muted-foreground">
+              Still have your TV Time export? It imports in one go.{" "}
+              <Link to="/about" className="font-medium text-primary hover:underline">
+                How it works
+              </Link>
+            </p>
           </motion.div>
 
           <div className="flex flex-col justify-center gap-8 divide-y divide-border/60">
@@ -227,7 +226,7 @@ function Landing() {
       <section className="border-y border-border/40 bg-[var(--surface)]/40">
         <div className="mx-auto max-w-7xl px-4 py-24 md:px-8">
           <h2 className="font-display max-w-lg text-3xl font-semibold tracking-tight md:text-4xl">
-            Migrating takes three steps.
+            Up and running in three steps.
           </h2>
           <div className="mt-12 grid gap-10 md:grid-cols-3">
             {STEPS.map((s, i) => (
@@ -258,10 +257,10 @@ function Landing() {
       {/* CTA */}
       <section className="relative mx-auto max-w-3xl px-4 py-28 text-center md:px-8">
         <h2 className="font-display text-balance text-4xl font-semibold tracking-tight md:text-5xl">
-          Your library is waiting.
+          Your next episode is waiting.
         </h2>
         <p className="mx-auto mt-4 max-w-md text-muted-foreground">
-          One import, and every show you've ever tracked comes with you.
+          Add your first show in under a minute. Free, with no ads.
         </p>
         <Button
           asChild

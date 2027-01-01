@@ -87,6 +87,11 @@ function FeedPage() {
             <EmptyFeed />
           ) : (
             <>
+              {/* The side column is hidden on small screens, and one announcement is enough to
+                  make a new user's feed "not empty", so phones get the suggestions here. */}
+              <div className="lg:hidden">
+                <FollowSuggestions />
+              </div>
               <div className="space-y-2">
                 {items.map((item, i) => (
                   <ActivityCard key={item.group_key} item={item} index={i} />

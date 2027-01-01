@@ -89,7 +89,7 @@ export interface AnalyticsEvents {
    *  clicked). google: first Google sign-in, when the account is less than 10 minutes old. */
   sign_up_completed: { method: "email" | "google" };
 
-  /** TV Time zip uploaded and accepted (processing started). */
+  /** TV Time zip (or its CSV files) uploaded and accepted (processing started). */
   import_started: { file_mb: number };
   /** Import finished. rows_failed = rows we couldn't match to a title. */
   import_completed: { status: string; watches_imported: number; rows_failed: number };

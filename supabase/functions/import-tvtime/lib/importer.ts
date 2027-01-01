@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { parseTvTimeExport } from './parser.ts';
+import { parseTvTimeUpload, type UploadedFile } from './parser.ts';
 import type {
   ImportSummary,
   NormalizedFollowRecord,
@@ -577,9 +577,9 @@ export async function runTvTimeImport(opts: {
   admin: SupabaseClient;
   userId: string;
   jobId: string;
-  zipBuffer: Buffer;
+  files: UploadedFile[];
 }): Promise<ImportSummary> {
-  const { admin, userId, jobId, zipBuffer } = opts;
+  const { admin, userId, jobId, files } = opts;
 
   try {
     await updateJob(admin, jobId, {
@@ -589,7 +589,7 @@ export async function runTvTimeImport(opts: {
     });
 
     // ---- Parse ------------------------------------------------------------
-    const parsed = await parseTvTimeExport(zipBuffer);
+    const parsed = await parseTvTimeUpload(files);
     const extraErrors: RowError[] = [];
     const failRow = (reason: string, record: object) => {
       if (parsed.errors.length + extraErrors.length < 1_000) {

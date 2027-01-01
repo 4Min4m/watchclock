@@ -13,7 +13,8 @@ with f(file, live) as (values
   ('2026-12-01_export_my_data.sql',            exists (select 1 from pg_proc where proname = 'export_my_data')),
   ('2026-12-01_import_movies.sql',             to_regclass('public.movie_external_ids') is not null),
   ('2026-12-01_lock_user_writes.sql',          not exists (select 1 from pg_policies where tablename = 'activities' and cmd = 'INSERT')),
-  ('2026-12-01_moderation.sql',                to_regclass('public.user_blocks') is not null)
+  ('2026-12-01_moderation.sql',                to_regclass('public.user_blocks') is not null),
+  ('2027-01-01_follow_suggestions.sql',        not has_function_privilege('anon', 'public.get_follow_suggestions(integer)', 'execute'))
 )
 select json_build_object(
   'pending_in_order', coalesce((select json_agg(file order by file) from f where not live), '[]'::json),

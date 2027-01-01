@@ -103,6 +103,7 @@ export function GoogleSignInButton({ nextPath, onSignedIn, onError }: {
           shape: "pill",
           text: "continue_with",
           logo_alignment: "center",
+          locale: "en", // the app is English-only; the default follows the browser's language
           width: Math.min(400, Math.max(200, ref.current.offsetWidth || 320)),
         });
         setState("ready");
@@ -120,8 +121,10 @@ export function GoogleSignInButton({ nextPath, onSignedIn, onError }: {
 
   return (
     <div className="relative mb-5 flex h-11 w-full items-center justify-center">
-      {/* Google draws its button (an iframe) into this div. */}
-      <div ref={ref} className={`flex w-full justify-center ${state === "ready" ? "" : "invisible"}`} />
+      {/* Google draws its button (an iframe) into this div. Its document has no color-scheme, and
+          browsers paint an opaque white page behind a frame whose scheme differs from ours (dark),
+          so this div has to be light for the frame to stay transparent. */}
+      <div ref={ref} style={{ colorScheme: "light" }} className={`flex w-full justify-center ${state === "ready" ? "" : "invisible"}`} />
       {state !== "ready" && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-full border border-border bg-background/70 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />

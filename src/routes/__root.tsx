@@ -115,7 +115,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Watch'Clock — Your cinematic TV companion" },
-      { name: "description", content: "Track, discover and discuss TV shows with a cinematic, immersive dashboard. Import your TV Time library and never lose track of an episode again." },
+      { name: "description", content: "Track TV shows and movies: what's up next, a calendar with exact air times in your time zone, stats and friends. Free, no ads." },
       { name: "author", content: "Watch'Clock" },
       { property: "og:title", content: "Watch'Clock — Your cinematic TV companion" },
       { property: "og:description", content: "Track, discover and discuss TV shows in a beautifully cinematic interface." },

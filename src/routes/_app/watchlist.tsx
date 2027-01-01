@@ -193,7 +193,7 @@ function EmptyLibrary({ filtered }: { filtered: boolean }) {
     <div className="rounded-[14px] border border-border p-10 text-center">
       <h3 className="text-lg font-bold">{filtered ? "Nothing here" : "Nothing tracked yet"}</h3>
       <p className="mx-auto mt-1.5 max-w-md text-[13px] text-muted-foreground">
-        {filtered ? "No titles match this filter." : "Import your library or browse the catalog to start tracking."}
+        {filtered ? "No titles match this filter." : "Browse the catalog to start tracking, or import a saved TV Time export."}
       </p>
       <div className="mt-6 flex justify-center gap-2.5">
         {filtered ? (
@@ -202,8 +202,8 @@ function EmptyLibrary({ filtered }: { filtered: boolean }) {
           </Button>
         ) : (
           <>
-            <Button asChild><Link to="/import">Import from TV Time</Link></Button>
-            <Button asChild variant="outline"><Link to="/shows">Browse the catalog</Link></Button>
+            <Button asChild><Link to="/shows">Browse the catalog</Link></Button>
+            <Button asChild variant="outline"><Link to="/import">Import a TV Time export</Link></Button>
           </>
         )}
       </div>
