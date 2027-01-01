@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { ReportProblem } from "@/components/moderation/ReportProblem";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { Logo } from "@/components/brand/Logo";
 import { TmdbAttribution } from "@/components/brand/TmdbAttribution";
@@ -19,6 +20,9 @@ export function SiteFooter() {
           <Link to="/login" className="hover:text-foreground">Sign in</Link>
           <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
           <Link to="/terms" className="hover:text-foreground">Terms</Link>
+          <ReportProblem>
+            <button type="button" className="hover:text-foreground">Report a problem</button>
+          </ReportProblem>
         </div>
       </div>
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 md:px-8">

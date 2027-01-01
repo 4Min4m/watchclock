@@ -1,17 +1,20 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Flag, UserX } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Flag, Inbox, UserX } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { useFeedback } from "@/lib/admin";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
-/** Moderation tools (audit M6): reports and suspensions. Every RPC re-checks platform_admins
+/** Moderation tools (audit M6): messages from users, reports and suspensions. Every RPC re-checks platform_admins
  *  server-side; this is only the UI. Announcements moved to components/admin/Announcements. */
 export function AdminModeration() {
   return (
     <div className="space-y-6">
+      <MessageInbox />
       <ReportQueue />
       <Suspension />
     </div>
@@ -27,6 +30,74 @@ function Panel({ icon, title, children }: { icon: React.ReactNode; title: string
       </h2>
       {children}
     </section>
+  );
+}
+
+/** "Report a problem" messages (components/moderation/ReportProblem). */
+function MessageInbox() {
+  const qc = useQueryClient();
+  const [resolved, setResolved] = useState(false);
+  const q = useFeedback(resolved);
+  const set = useMutation({
+    mutationFn: async (v: { id: number; resolved: boolean }) => {
+      const { error } = await supabase.rpc("admin_resolve_feedback", { p_id: v.id, p_resolved: v.resolved });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-feedback"] }),
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const items = q.data?.items ?? [];
+  const open = q.data?.open ?? 0;
+  return (
+    <Panel icon={<Inbox className="h-4 w-4" />} title={`Messages from users${open ? ` · ${open} open` : ""}`}>
+      <div className="mb-4 flex gap-2">
+        {[false, true].map((r) => (
+          <Button key={String(r)} size="sm" variant={resolved === r ? "secondary" : "ghost"}
+                  aria-pressed={resolved === r} onClick={() => setResolved(r)}>
+            {r ? "Resolved" : "Open"}
+          </Button>
+        ))}
+      </div>
+      {q.isLoading ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : q.isError ? (
+        <p className="text-sm text-destructive">Couldn't load messages: {(q.error as Error).message}</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{resolved ? "Nothing resolved yet." : "No open messages."}</p>
+      ) : (
+        <ul className="space-y-4">
+          {items.map((m) => (
+            <li key={m.id} className="rounded-xl border border-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                {m.username ? (
+                  <Link to="/u/$username" params={{ username: m.username }} className="font-semibold text-foreground hover:text-primary">
+                    @{m.username}
+                  </Link>
+                ) : (
+                  <span>No username yet</span>
+                )}
+                <span>{formatDistanceToNow(new Date(m.created_at), { addSuffix: true })}</span>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.message}</p>
+              <p className="mt-2 break-words text-xs text-muted-foreground">
+                {m.page && <>Sent from {m.page}<br /></>}
+                {m.user_agent}
+              </p>
+              <div className="mt-3 flex justify-end">
+                <Button variant="outline" size="sm" disabled={set.isPending}
+                        onClick={() => set.mutate({ id: m.id, resolved: !resolved })}>
+                  {resolved ? "Reopen" : "Mark resolved"}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length >= 100 && (
+        <p className="mt-4 text-xs text-muted-foreground">Showing the newest 100.</p>
+      )}
+    </Panel>
   );
 }
 
