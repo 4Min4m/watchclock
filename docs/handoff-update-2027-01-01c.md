@@ -18,7 +18,7 @@ function or cron changes.
   and Google; who can see what; blocks/reports; which events PostHog gets; OMDb.
 
 ## Open
-- Custom SMTP is **off**: Supabase's built-in sender delivers account emails, 2 per hour in total.
-  Before promoting the app, set up SMTP, then name the provider in Privacy ("Who we share it with").
+- Account emails go through the project's Gmail account (custom SMTP, set up 2027-01-01). Gmail has a
+  daily cap; move to an own domain with Resend when sign-ups grow, and update Privacy then.
 - GDPR expects the controller's name in the policy; it gives only the project and an email address.
 - Owner: the name in Supabase's auth email templates/sender and on Google's consent screen.

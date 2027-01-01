@@ -13,6 +13,7 @@ import { Logo } from "@/components/brand/Logo";
 import { useOpenSearch } from "@/components/layout/search-context";
 import { useOwnProfile } from "@/components/profile/hooks";
 import { useIsAdmin } from "@/lib/admin";
+import { ReportProblem } from "@/components/moderation/ReportProblem";
 
 /**
  * Navigation: five primary destinations plus two secondary (Import, Settings).
@@ -99,6 +100,14 @@ function DesktopRail({ pathname }: { pathname: string }) {
           <SecondaryRow key={item.to} item={item} active={isActive(pathname, item)} />
         ))}
         {isAdmin && <SecondaryRow item={ADMIN} active={isActive(pathname, ADMIN)} />}
+        <ReportProblem>
+          <button
+            type="button"
+            className="flex w-full items-center rounded-[9px] px-2.5 py-2 text-left text-[13px] text-faint-foreground transition-colors hover:text-foreground"
+          >
+            Report a problem
+          </button>
+        </ReportProblem>
       </nav>
 
       <div className="mt-auto space-y-3">

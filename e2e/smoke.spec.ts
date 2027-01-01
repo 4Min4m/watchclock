@@ -327,6 +327,19 @@ test("report a problem: a user writes, the admin reads it in Moderation and reso
   await expect(page.getByText("No open messages.")).toBeVisible();
   expect(sql(`select count(*) from public.app_feedback where resolved_at is not null and resolved_by = ${me}`)).toBe("1");
 
+  // Phones reach Settings, Sign out and the form through the account menu.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Report a problem" }).click();
+  await expect(page.getByLabel("What went wrong?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.waitForURL(/\/settings/);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   // Signed out: the email address instead of a form.
   const visitor = await browser.newPage();
   await visitor.goto("/");

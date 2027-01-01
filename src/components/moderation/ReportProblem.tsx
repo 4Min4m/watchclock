@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
@@ -14,24 +14,30 @@ const MAX = 2000;
  * "Report a problem": a message to the admins, read in /admin -> Moderation. Wraps any button.
  * Uses no app context (auth, query client, toasts): the error screen renders outside those
  * providers. Signed-out visitors get the email address, because an open form would invite spam.
+ *
+ * Pass a button as children, or `open` + `onOpenChange` to open it from elsewhere (a menu item
+ * can't hold the dialog: the menu unmounts when it closes).
  */
-export function ReportProblem({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function ReportProblem({ children, open: openProp, onOpenChange }: {
+  children?: React.ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void;
+}) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [message, setMessage] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
 
-  function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) return;
+  useEffect(() => {
+    if (!open) return;
     setError(null);
     setState("idle");
     supabase.auth.getSession().then(
       ({ data }) => setSignedIn(!!data.session),
       () => setSignedIn(false),
     );
-  }
+  }, [open]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,8 +63,8 @@ export function ReportProblem({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+    <Dialog open={open} onOpenChange={setOpen}>
+      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
       <DialogContent>
         {state === "sent" ? (
           <>
