@@ -106,6 +106,12 @@ run; expect enrich_backlog alert "stalled enrichment"
 run; expect trending_age alert "old trending list"
 "${Q[@]}" -c "update public.tmdb_trending set fetched_at = now()"
 
+# a "Report a problem" message waiting in /admin
+"${Q[@]}" -c "insert into public.app_feedback (user_id, message) select min(id::text)::uuid, 'help' from public.profiles"
+expect open_messages warn "unread message"
+"${Q[@]}" -c "delete from public.app_feedback"
+expect open_messages ok "no unread messages"
+
 # 7. a paused cron job
 "${Q[@]}" -c "update cron.job set active = false where jobname = 'secret-holder'"
 run; expect jobs_paused warn "paused job"

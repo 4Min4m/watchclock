@@ -312,6 +312,29 @@ test("moderation and admin: block and report a profile, admin clears it, sees th
   expect(Number(sql(`select count(*) from public.activities where kind = 'posted_global'`))).toBe(before - 1);
 });
 
+test("report a problem: a user writes, the admin reads it in Moderation and resolves it", async ({ browser }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Write a message" }).click();
+  await page.getByLabel("What went wrong?").fill("The calendar shows the wrong day");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("Message sent")).toBeVisible();
+  expect(sql(`select message || '|' || page from public.app_feedback where user_id = ${me}`)).toBe("The calendar shows the wrong day|/settings");
+
+  // The admin test above made this user an admin.
+  await page.goto("/admin?tab=moderation");
+  await expect(page.getByText("The calendar shows the wrong day")).toBeVisible();
+  await page.getByRole("button", { name: "Mark resolved" }).click();
+  await expect(page.getByText("No open messages.")).toBeVisible();
+  expect(sql(`select count(*) from public.app_feedback where resolved_at is not null and resolved_by = ${me}`)).toBe("1");
+
+  // Signed out: the email address instead of a form.
+  const visitor = await browser.newPage();
+  await visitor.goto("/");
+  await visitor.getByRole("button", { name: "Report a problem" }).click();
+  await expect(visitor.getByRole("dialog").getByRole("link", { name: /@/ })).toBeVisible();
+  await visitor.close();
+});
+
 test("public pages are server-rendered for crawlers: title, profile, sitemap, robots (audit M9)", async ({ request }) => {
   // Plain HTTP, no JavaScript — what a search engine or link preview gets.
   const id = sql(`select id from public.shows where tmdb_id = 999001 and type = 'tv'`);

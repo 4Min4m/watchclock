@@ -336,6 +336,16 @@ checks (sort, section, check_name, status, value, detail) as (
               else 'nothing to review' end
     from public.content_reports where status = 'open'
 
+  union all
+  -- "Report a problem" messages nobody has resolved yet.
+  select 61, 'moderation', 'open_messages',
+         case when count(*) > 0 then 'warn' else 'ok' end,
+         count(*)::text,
+         case when count(*) > 0
+              then format('oldest from %s; read them in /admin', to_char(min(created_at), 'YYYY-MM-DD'))
+              else 'nothing to read' end
+    from public.app_feedback where resolved_at is null
+
   -- ==============================================================================================
   -- 7. PRODUCT (how the app is used; information only, never fails the check)
   -- ==============================================================================================

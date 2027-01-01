@@ -21,6 +21,29 @@ export function useIsAdmin(): { isAdmin: boolean; isLoading: boolean } {
   return { isAdmin: q.data === true, isLoading: !!user?.id && q.isLoading };
 }
 
+export interface FeedbackMessage {
+  id: number;
+  message: string;
+  page: string | null;
+  user_agent: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  username: string | null;
+}
+
+/** "Report a problem" messages, newest first. `open` counts every open one, not just this page. */
+export function useFeedback(resolved = false) {
+  return useQuery({
+    queryKey: ["admin-feedback", resolved],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("admin_list_feedback", { p_resolved: resolved });
+      if (error) throw error;
+      return data as unknown as { open: number; items: FeedbackMessage[] };
+    },
+  });
+}
+
 /** Shape returned by get_admin_dashboard() (supabase/sql/2026-12-29_admin_dashboard.sql). */
 export interface AdminDashboard {
   generated_at: string;

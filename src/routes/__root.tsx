@@ -13,6 +13,7 @@ import appCss from "../styles.css?url";
 import { AuthProvider } from "../lib/auth";
 import { siteUrl } from "../lib/seo";
 import { Toaster } from "../components/ui/sonner";
+import { ReportProblem } from "../components/moderation/ReportProblem";
 import { AnalyticsConsentBanner } from "../components/layout/AnalyticsConsentBanner";
 import { AlertTriangle, Home, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -85,6 +86,9 @@ function RootErrorComponent({ error: raw }: { error: unknown }) {
             </Link>
           </Button>
         </div>
+        <ReportProblem>
+          <Button variant="link" className="mt-4 text-muted-foreground">Report a problem</Button>
+        </ReportProblem>
       </div>
     </div>
   );
@@ -102,9 +106,14 @@ function RootNotFoundComponent() {
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
           That page doesn't exist — it may have moved, or the link is wrong.
         </p>
-        <Button asChild className="mt-6">
-          <Link to="/">Back to home</Link>
-        </Button>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button asChild>
+            <Link to="/">Back to home</Link>
+          </Button>
+          <ReportProblem>
+            <Button variant="ghost">Report a problem</Button>
+          </ReportProblem>
+        </div>
       </div>
     </div>
   );

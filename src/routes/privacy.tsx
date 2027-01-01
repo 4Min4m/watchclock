@@ -78,6 +78,11 @@ function PrivacyPage() {
                 social features usable.
               </li>
               <li>
+                <strong className="text-foreground">Messages to us.</strong> When you use "Report a
+                problem", we store what you write, the page you were on and your browser version.
+                Only the people who run WatchClock can read it.
+              </li>
+              <li>
                 <strong className="text-foreground">Imported data.</strong> If you import a
                 TV Time export, we process that
                 file to rebuild your library. The file itself is not retained after import.

@@ -4,11 +4,12 @@ import { formatDistanceToNow, parseISO } from "date-fns";
 import { Activity, Database, Download, Flag, UserPlus, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { showSlug } from "@/lib/types";
-import type { AdminDashboard } from "@/lib/admin";
+import { useFeedback, type AdminDashboard } from "@/lib/admin";
 import { PosterImage } from "@/components/media/PosterImage";
 
 /** The numbers that matter after launch: who signs up, who comes back, what they do. */
 export function AdminOverview({ onOpenReports }: { onOpenReports: () => void }) {
+  const messages = useFeedback().data?.open ?? 0;
   const q = useQuery({
     queryKey: ["admin-dashboard"],
     refetchInterval: 60_000,
@@ -138,9 +139,11 @@ export function AdminOverview({ onOpenReports }: { onOpenReports: () => void }) 
         </div>
         <button type="button" onClick={onOpenReports}
                 className="flex items-center gap-3 rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40">
-          <Flag className={`h-4 w-4 ${d.open_reports ? "text-destructive" : "text-primary"}`} />
+          <Flag className={`h-4 w-4 ${d.open_reports || messages ? "text-destructive" : "text-primary"}`} />
           <span className="text-sm font-medium">
-            {d.open_reports ? `${d.open_reports} open report${d.open_reports === 1 ? "" : "s"}` : "No open reports"}
+            {messages ? `${messages} open message${messages === 1 ? "" : "s"}` : "No open messages"}
+            {" · "}
+            {d.open_reports ? `${d.open_reports} open report${d.open_reports === 1 ? "" : "s"}` : "no open reports"}
           </span>
           <span className="ml-auto text-xs text-muted-foreground">
             {d.users.suspended} suspended · Moderation →

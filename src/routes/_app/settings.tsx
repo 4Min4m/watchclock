@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { seo } from "@/lib/seo";
 import { analyticsAvailable, denyAnalytics, grantAnalytics, track } from "@/lib/analytics";
 import { getConsent } from "@/lib/consent";
+import { ReportProblem } from "@/components/moderation/ReportProblem";
 import { TmdbAttribution } from "@/components/brand/TmdbAttribution";
 
 export const Route = createFileRoute("/_app/settings")({
@@ -128,6 +129,15 @@ function SettingsPage() {
             Re-enable by restoring <NotificationSettings />. */}
         <AnalyticsSetting />
         <BlockedUsers />
+        <section className="rounded-2xl border border-border bg-card p-6">
+          <h2 className="mb-2 text-base font-semibold">Report a problem</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Something broken, missing or confusing? Tell us and we'll look at it.
+          </p>
+          <ReportProblem>
+            <Button variant="outline">Write a message</Button>
+          </ReportProblem>
+        </section>
         <DownloadMyData />
         <DangerZone />
         <section className="rounded-2xl border border-border bg-card p-6">
