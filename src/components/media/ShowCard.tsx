@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { PosterImage } from "./PosterImage";
+import { QuickActions } from "./QuickActions";
 import type { Show } from "@/lib/types";
 import { showSlug } from "@/lib/types";
 
@@ -15,6 +16,7 @@ export function ShowCard({ show, index = 0 }: Props) {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.3) }}
+      className="relative"
     >
       <Link
         to="/shows/$slug"
@@ -38,6 +40,7 @@ export function ShowCard({ show, index = 0 }: Props) {
           </div>
         </div>
       </Link>
+      <QuickActions id={show.id} name={show.name} source="browse_card" />
     </motion.div>
   );
 }

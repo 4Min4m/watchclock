@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import { Check, Clock, Loader2, Play, Sparkles, Upload } from "lucide-react";
 import { useState } from "react";
 import { formatDistanceToNow, parseISO } from "date-fns";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -78,6 +80,8 @@ export function TvSections({ userId }: { userId?: string }) {
   const upNextVisible = upNextExpanded ? upNextAll : upNextAll.slice(0, UP_NEXT_COLLAPSED);
 
   const recentRows = (recent.data ?? []).filter((r) => r.episodes?.shows);
+
+  if (loadFailed(upNext)) return <LoadError what="your shows" error={upNext.error} />;
 
   return (
     <>

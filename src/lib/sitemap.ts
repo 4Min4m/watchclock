@@ -2,7 +2,7 @@
 // node's test runner can load them without Vite.
 
 /** Public pages that are always in the sitemap. Profiles are not listed: users haven't opted in. */
-export const STATIC_PATHS = ["/", "/discover", "/about", "/privacy", "/terms"] as const;
+export const STATIC_PATHS = ["/", "/discover", "/tv-show-tracker", "/about", "/privacy", "/terms"] as const;
 
 /** Signed-in app routes: nothing for crawlers there (they redirect to /login). */
 export const DISALLOWED_PATHS = [

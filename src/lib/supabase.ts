@@ -22,6 +22,9 @@ if (!supabaseUrl || !supabaseKey) {
 }
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
+  // React Query already retries failed reads (about 7 s in all). Both together meant 35 s of loading
+  // before a page could say that the service is down.
+  db: { retry: false },
   auth: {
     persistSession: true,
     autoRefreshToken: true,

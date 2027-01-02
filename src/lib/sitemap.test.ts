@@ -19,7 +19,7 @@ test("sitemap: capped at the 50,000-URL limit", () => {
 test("robots: blocks the signed-in app, allows public pages, links the sitemap", () => {
   const txt = robotsTxt(BASE);
   for (const p of DISALLOWED_PATHS) assert.ok(txt.includes(`\nDisallow: ${p}\n`), p);
-  for (const p of ["/title/", "/u/", "/discover", "/about"]) {
+  for (const p of ["/title/", "/u/", "/discover", "/tv-show-tracker", "/about"]) {
     assert.ok(!DISALLOWED_PATHS.some((d) => p.startsWith(d)), `${p} must stay crawlable`);
   }
   assert.ok(txt.trimEnd().endsWith("Sitemap: https://example.test/sitemap.xml"));

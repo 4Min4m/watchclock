@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -83,6 +85,8 @@ function FeedPage() {
                 <div key={i} className="h-20 animate-pulse rounded-2xl bg-muted" />
               ))}
             </div>
+          ) : loadFailed(feed) ? (
+            <LoadError what="your feed" error={feed.error} />
           ) : items.length === 0 ? (
             <EmptyFeed />
           ) : (

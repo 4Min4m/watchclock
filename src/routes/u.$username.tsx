@@ -19,7 +19,8 @@ export const Route = createFileRoute("/u/$username")({
   // Server-rendered (audit M9): the loader fetches the public profile with the anon client, so
   // crawlers and link previews see the real page.
   loader: async ({ params }) => {
-    const { data: rows } = await publicSupabase.rpc("get_profile_by_username", { p_username: params.username });
+    const { data: rows, error } = await publicSupabase.rpc("get_profile_by_username", { p_username: params.username });
+    if (error) throw error; // an outage is not "Profile not found"
     const profile = (Array.isArray(rows) ? rows[0] : rows) ?? null;
     if (!profile) return { profile: null, stats: null, favorites: null };
     const [stats, favorites] = await Promise.all([
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/u/$username")({
     return {
       profile,
       stats: (Array.isArray(stats.data) ? stats.data[0] : stats.data) ?? null,
-      favorites: favorites.data ?? [],
+      favorites: favorites.data ?? null,
     };
   },
   head: ({ params, loaderData }) => {

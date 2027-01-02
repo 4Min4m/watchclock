@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Bookmark, Check, Loader2, Play, Star, Trash2 } from "lucide-react";
@@ -111,6 +113,14 @@ export function MovieDetail({
       ? WATCHLIST_STATUS_LABEL[watchlistStatus as keyof typeof WATCHLIST_STATUS_LABEL]
       : null;
 
+  if (loadFailed(watchesQ)) {
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-24">
+        <LoadError what="this movie" error={watchesQ.error} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] overflow-hidden">
@@ -129,17 +139,17 @@ export function MovieDetail({
         )}
       </div>
 
-      <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-16 md:px-10 md:pt-24">
+      <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-8 md:px-10 md:pt-24">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="grid gap-8 md:grid-cols-[280px_1fr]"
+          className="grid gap-5 md:grid-cols-[280px_1fr] md:gap-8"
         >
           <PosterImage
             path={show.poster_path}
             alt={show.name}
-            className="aspect-[2/3] w-full max-w-[280px] rounded-2xl border border-border-strong"
+            className="aspect-[2/3] w-32 rounded-2xl md:w-full md:max-w-[280px] border border-border-strong"
           />
           <div className="min-w-0">
             {show.genres && show.genres.length > 0 && (
@@ -189,26 +199,7 @@ export function MovieDetail({
                 </span>
               )}
             </div>
-            {show.director && (
-              <div className="mt-1 text-xs text-muted-foreground">
-                Directed by {show.director}
-              </div>
-            )}
-            {show.awards_summary && (
-              <div className="mt-1 text-xs text-muted-foreground">{show.awards_summary}</div>
-            )}
-            {show.overview && (
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
-                {show.overview}
-              </p>
-            )}
-            {show.cast_members && show.cast_members.length > 0 && (
-              <div className="mt-6">
-                <CastRow cast={show.cast_members} />
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap gap-2">
+            <div className="mb-5 mt-5 flex flex-wrap gap-2">
               <Button onClick={() => logWatch.mutate()} disabled={logWatch.isPending}>
                 {logWatch.isPending ? (
                   <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
@@ -250,6 +241,25 @@ export function MovieDetail({
                 {isFavorite ? "Favorited" : "Favorite"}
               </Button>
             </div>
+
+            {show.director && (
+              <div className="mt-1 text-xs text-muted-foreground">
+                Directed by {show.director}
+              </div>
+            )}
+            {show.awards_summary && (
+              <div className="mt-1 text-xs text-muted-foreground">{show.awards_summary}</div>
+            )}
+            {show.overview && (
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-foreground/80">
+                {show.overview}
+              </p>
+            )}
+            {show.cast_members && show.cast_members.length > 0 && (
+              <div className="mt-6">
+                <CastRow cast={show.cast_members} />
+              </div>
+            )}
 
             <div className="mt-5 flex items-center gap-2">
               <span className="text-xs text-muted-foreground">Your rating</span>

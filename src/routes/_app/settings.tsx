@@ -30,6 +30,8 @@ function SettingsPage() {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [saving, setSaving] = useState(false);
+  // Saving before the current values are in would overwrite them with blanks.
+  const [loaded, setLoaded] = useState(false);
   const isOAuthOnly = user?.app_metadata?.provider !== "email";
 
   useEffect(() => {
@@ -39,8 +41,10 @@ function SettingsPage() {
       .select("display_name, username")
       .eq("id", user.id)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) toast.error("Couldn't load your profile. Refresh the page to try again.");
         if (data) {
+          setLoaded(true);
           setDisplayName(data.display_name ?? "");
           setUsername(data.username ?? "");
         }
@@ -107,7 +111,7 @@ function SettingsPage() {
               </p>
             </div>
             <div className="flex justify-end">
-              <Button onClick={save} disabled={saving}>
+              <Button onClick={save} disabled={saving || !loaded}>
                 {saving ? "Saving…" : "Save changes"}
               </Button>
             </div>

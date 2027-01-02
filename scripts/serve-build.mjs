@@ -10,7 +10,7 @@ const root = path.resolve(process.argv[2] ?? ".vercel/output");
 const staticDir = path.join(root, "static");
 const { default: handler } = await import(path.join(root, "functions/__server.func/index.mjs"));
 const types = {
-  ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png",
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png",
   ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".json": "application/json",
 };
 

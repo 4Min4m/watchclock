@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 import {
   Check, ChevronDown, LayoutGrid, List as ListIcon, MoreHorizontal, RotateCcw,
 } from "lucide-react";
+import { LoadError } from "@/components/errors/LoadError";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { PosterImage } from "@/components/media/PosterImage";
@@ -95,7 +97,8 @@ function LibraryPage() {
 function PageShell({
   count, children, controls, chips,
 }: {
-  count: number;
+  /** null = unknown (couldn't load) */
+  count: number | null;
   children: React.ReactNode;
   controls: React.ReactNode;
   chips: React.ReactNode;
@@ -106,7 +109,7 @@ function PageShell({
         <div>
           <h1 className="text-[22px] font-bold tracking-tight md:text-2xl">Library</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            {count.toLocaleString()} {count === 1 ? "title" : "titles"} tracked
+            {count !== null && `${count.toLocaleString()} ${count === 1 ? "title" : "titles"} tracked`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -371,6 +374,14 @@ function TvLibrary() {
     <FilterChip active={filter === key} label={`${label} · ${n}`} to={{ filter: key, sort, view }} />
   );
 
+  if (loadFailed(q)) {
+    return (
+      <PageShell count={null} chips={null} controls={null}>
+        <LoadError what="your library" error={q.error} />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell
       count={items.length}
@@ -526,6 +537,14 @@ function MovieLibrary() {
   const chip = (key: LibFilter, label: string, n: number) => (
     <FilterChip active={filter === key} label={`${label} · ${n}`} to={{ filter: key, sort, view }} />
   );
+
+  if (loadFailed(q)) {
+    return (
+      <PageShell count={null} chips={null} controls={null}>
+        <LoadError what="your movies" error={q.error} />
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell

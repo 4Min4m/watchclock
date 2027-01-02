@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Trash2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { loadFailed } from "@/lib/load-error";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -150,7 +151,7 @@ export function CommentThread({ episodeId }: { episodeId: number }) {
           })
         ) : (
           <div className="text-center text-sm text-muted-foreground">
-            No comments yet — be the first.
+            {loadFailed(q) ? "Couldn't load comments right now." : "No comments yet — be the first."}
           </div>
         )}
         {comments.length < total && (

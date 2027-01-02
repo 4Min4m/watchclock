@@ -5,6 +5,10 @@ import { Flag, Inbox, UserX } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useFeedback } from "@/lib/admin";
 import { supabase } from "@/lib/supabase";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -140,6 +144,8 @@ function ReportQueue() {
     onError: (e) => toast.error((e as Error).message),
   });
 
+  const [toRemove, setToRemove] = useState<ReportGroup | null>(null);
+  const isProfile = toRemove?.target_type === "profile";
   const groups = q.data ?? [];
   return (
     <Panel icon={<Flag className="h-4 w-4" />} title={`Reports${groups.length ? ` · ${groups.length} open` : ""}`}>
@@ -175,7 +181,7 @@ function ReportQueue() {
                 <Button variant="ghost" size="sm" disabled={resolve.isPending} onClick={() => resolve.mutate({ g, action: "dismiss" })}>
                   Dismiss
                 </Button>
-                <Button variant="destructive" size="sm" disabled={resolve.isPending} onClick={() => resolve.mutate({ g, action: "remove" })}>
+                <Button variant="destructive" size="sm" disabled={resolve.isPending} onClick={() => setToRemove(g)}>
                   {g.target_type === "profile" ? "Clear profile" : "Remove comment"}
                 </Button>
               </div>
@@ -183,6 +189,26 @@ function ReportQueue() {
           ))}
         </ul>
       )}
+      <AlertDialog open={!!toRemove} onOpenChange={(o) => !o && setToRemove(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {isProfile ? `Clear @${toRemove?.target?.author ?? "?"}'s profile?` : "Remove this comment?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {isProfile
+                ? "This erases their display name, bio and picture. Their username, library and account stay. They aren't told. This can't be undone."
+                : "The text is erased for everyone. The writer isn't told. This can't be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => toRemove && resolve.mutate({ g: toRemove, action: "remove" })}>
+              {isProfile ? "Clear profile" : "Remove comment"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Panel>
   );
 }
